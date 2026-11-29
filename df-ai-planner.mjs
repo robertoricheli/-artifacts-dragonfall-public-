@@ -432,21 +432,6 @@ function _planInner(state, seat = state.currentPlayer) {
       }
     }
   }
-  // (1.51.102 item 2, FRENTE 1b) ATAQUE ANTES DA ULTIMATE — espelho de
-  // ai_planner.gd:144-162. Quando o alvo da Ultimate de dano já morre
-  // atacando AGORA, o ataque sai PRIMEIRO — antes de invocar ou jogar
-  // talento — e a Ultimate fica guardada. Fica depois da sonda (a
-  // invocação que mata ou abre o abate continua primeiro) e do atalho
-  // de talento (Grito/INVESTIDA/Técnicas/Corromper selados continuam
-  // primeiro). O Cometa reavalia depois do ataque, como antes — NADA
-  // deste passo vai para dentro de `_ultimateAllowed`.
-  const utp = heroUltType(state.players[pi] || {});
-  if (_canUseUltimate(state, pi) && _ultimateAllowed(state, pi)) {
-    const ultAtk = _ultKillAttack(state, pi, utp);
-    if (ultAtk && _livroAttackAllowed(state, pi, ultAtk.att_idx ?? -1, ultAtk.def_idx ?? -1, atkCtx)) {
-      return ultAtk;
-    }
-  }
   const first = _beamSearch(state, pi);
   if (!first || !first.type || first.type === "end_turn") {
     // (Correção 1.51.97) O feixe só passa a vez quando nada
@@ -1843,94 +1828,6 @@ function _isLateGame(state) {
  * livro — vetos de fim de jogo, Barreira no Vampirismo, mão cheia
  * na Conjuração e no Amedrontar — moram aqui, no planejador, porque
  * o cérebro antigo (ai_brain.gd) não pode mudar nesta frente. */
-
-// (1.51.102 item 2) Espelho de `AIBrain._ult_target_killable_by_attack`
-// (ai_brain.gd:313): a Ultimate de dano NÃO sai num campeão que um
-// ataque já destruiria neste turno — a IA ataca com o aliado e guarda
-// a Ultimate para outro campeão ou para depois. O alvo é o mais forte
-// do pool do motor por tipo (no Veneno, o mais forte do campo; no
-// Incinerar, o mais forte sem Barreira e sem queimadura; no
-// Vampirismo, o mais forte P2+; no Fogo e Gelo e no Cometa, o mais
-// forte do campo). O abate conta mesmo mútuo (P2 x P2, o caso da
-// Frosty) e só vale com o ataque disponível AGORA (canAttackOk +
-// combatKill). Só as 7 Ultimates da 1.51.102 passam por aqui; os
-// outros tipos não mudam. O portão é reavaliado a cada ação: depois
-// que o ataque mata o alvo, a Ultimate volta a valer sobre o que
-// sobrou (área) ou fica guardada (alvo único sem mais alvo).
-// (1.51.102 item 2, FRENTE 1b) Espelho de `AIBrain._ult_kill_attack`
-// (ai_brain.gd:360): o ataque que destrói AGORA o alvo da Ultimate de
-// dano — ou null quando nenhum atacante o destrói neste estado. Mesma
-// seleção de alvo do portão da F1 e mesma pontuação (limpo 100, mútuo
-// 40, +PV, +P1, -custo*3), SEM o veto de CAMPO ao mútuo e SEM o +30
-// de MITIGAÇÃO. Desempate: menor Poder do atacante, depois menor
-// índice. Com skipStatused=true, o alvo statusado pela própria IA
-// neste turno não conta.
-function _ultKillAttack(state, pi, ut, skipStatused = true) {
-  const foes = foesOf(state, pi);
-  if (!foes.length) return null;
-  let target = null;
-  switch (ut) {
-    case "targetEnemy": case "targetEnemyFreeze": case "poison":
-    case "fireAndIce": case "cometStarfall":
-      target = _strongestIn(foes);
-      break;
-    case "incinerate": {
-      const effClean = foes.filter((c) => !hasBarrier(c) && burnTurns(c) === 0 && !c.burning);
-      if (!effClean.length) return null;
-      target = _strongestIn(effClean);
-      break;
-    }
-    case "vampirism": {
-      const elig = foes.filter((c) => powerOf(c) >= 2);
-      if (!elig.length) return null;
-      target = _strongestIn(elig);
-      break;
-    }
-    default:
-      return null;
-  }
-  if (!target) return null;
-  if (skipStatused && statusedSet(state).has(target?.uid)) return null;
-  const field = state.players[1 - pi]?.field || [];
-  const di = field.indexOf(target);
-  if (di < 0) return null;
-  const mine = state.players[pi]?.field || [];
-  const dp = powerOf(target);
-  let best = null;
-  let bestScore = -9999;
-  let bestPa = 9999;
-  for (let ai = 0; ai < mine.length; ai++) {
-    const att = mine[ai];
-    const chk = DfRules.canAttack(state, pi, ai, 1 - pi, di);
-    if (!chk?.ok) continue;
-    const out = DfRules.combatOutcome(att, target);
-    if (!out?.killD) continue;
-    const pa = powerOf(att);
-    const vpGain = noVpOnDestroy(target) ? 0
-      : ((!att?.silenced && (att?.constantEffect === "recompensaDupla" || att?.abilityName === "Recompensa Dupla")) ? 2 : 1);
-    let score;
-    if (!out.killA) score = 100 + vpGain * 10 + dp * 2;
-    else score = 40 + vpGain * 10 + (dp - pa) * 2;
-    if (pa === 1) score += 15;
-    if (dp === 1) score += 15;
-    score -= (chk.actionCost ?? attackCost(att, target)) * 3;
-    if (score > bestScore || (score === bestScore && pa < bestPa)) {
-      bestScore = score;
-      bestPa = pa;
-      best = { type: "attack", att_idx: ai, def_idx: di };
-    }
-  }
-  return best;
-}
-
-function _ultTargetKillableByAttack(state, pi, ut) {
-  // (1.51.102 item 2, FRENTE 1b) Sem mudar o comportamento: o portão
-  // da F1 é "existe ataque que mata o alvo AGORA". O `false` é
-  // essencial — o portão NÃO pula alvo statusado; só o passo de
-  // ORDEM pula.
-  return _ultKillAttack(state, pi, ut, false) !== null;
-}
-
 function _ultimateAllowed(state, pi) {
   const p = state.players[pi] || {};
   const foes = foesOf(state, pi);
@@ -1983,7 +1880,11 @@ function _ultimateAllowed(state, pi) {
     case "potion":
       return (p.field || []).some((c) => c && !isApodrecida(c) && powerOf(c) === 2);
     case "targetAllyShield":
-      return (p.field || []).some((c) => c && powerOf(c) === 1 && !c.silenced);
+      // (1.51.108 item 13) PROTEÇÃO protege 2 aliados ALEATÓRIOS
+      // (qualquer Poder — antes, só P1): vale com qualquer aliado
+      // que possa receber o status (não apodrecida, não silenciado,
+      // sem Proteção permanente).
+      return (p.field || []).some((c) => c && !isApodrecida(c) && !c.silenced && !c.shieldedPermanent);
     case "targetAllyFreeAttack":
       return _freeAttackKillPossible(state, pi);
     case "drawCard":
@@ -2243,16 +2144,9 @@ function _candidateActions(state, pi) {
     }
   }
   void foes;
-  // (1.51.102 item 2) A Ultimate de dano NÃO sai num campeão que um
-  // ataque já destruiria neste turno — o portão mora em
-  // `_ultTargetKillableByAttack` e é reavaliado a cada ação. NÃO vai
-  // para dentro de `_ultimateAllowed`: ele continua significando "a
-  // Ultimate vale neste estado" (usado por `_rapidezChain` e por
-  // `_instantExtraBlocked`/Energizar).
-  let ult = _ultimateAllowed(state, pi)
+  const ult = _ultimateAllowed(state, pi)
     ? (pickUltimate(state, pi, false) || pickUltimate(state, pi, true))
     : null;
-  if (ult && _ultTargetKillableByAttack(state, pi, heroUltType(p))) ult = null;
   if (ult) out.push({ type: "ultimate", ultAction: ult });
   // (Correção 1.51.97) Comprar é o último recurso, como no
   // cérebro antigo: enquanto houver jogada (invocar, talento,
@@ -2280,16 +2174,6 @@ function _candidateActions(state, pi) {
       if (String(card2?.category || "") !== "champion") continue;
       if (String(card2?.abilityType || "") !== "instant" || String(card2?.onEnter || "") === "") continue;
       if (!summonIdxs.has(i)) continue;
-      // (1.51.102 itens 1 e 3) o corpo do desespero NÃO vale para
-      // instantânea sem pré-condição: a regra geral da 1.51.96
-      // (item 9) veta invocar sem alvo válido nem como último
-      // recurso — sem estes dois portões, este ramo invocava a
-      // MÁSCARA DA MORTE sem descarte e o IMITAR sem aliado para
-      // copiar só pelo corpo (os mesmos portões do caminho normal,
-      // acima; espelho de ai_planner.gd:1424-1437).
-      const oe2 = String(card2?.onEnter || "");
-      if (!onEnterUsable(state, pi, oe2, championSummonCost(card2))) continue;
-      if (_instantExtraBlocked(state, pi, card2, i)) continue;
       out.push({ type: "summon", hand_idx: i });
     }
   }
@@ -2813,7 +2697,7 @@ function _beamSearch(state, pi) {
 // ------------------------------------------------------------------
 import {
   pickWinAttack, pickDecisiveAttack, pickBestSummon, pickBestAttack,
-  pickDraw, pickNextAction, aiMode, pickTalentByMode, ultKillAttack,
+  pickDraw, pickNextAction, aiMode, pickTalentByMode,
   championSummonCost as _championSummonCost,
 } from "./df-ai-hard-brain.mjs";
 
@@ -2844,15 +2728,6 @@ function _legacyFallback(state, seat) {
     ? _championSummonCost(state.players[seat]?.hand?.[summonPeek.handIdx]) : 0;
   const decAtk = pickDecisiveAttack(state, seat, summonPeekCost);
   if (decAtk) return toPlanner(decAtk);
-  // (1.51.102 item 2, FRENTE 1b) ATAQUE ANTES DA ULTIMATE — espelho de
-  // ai_brain.gd:98-113 (passo 0.6 do _legacy_next_action). Mesma
-  // condição do passo da Ultimate abaixo (que já soma o portão):
-  // quando a Ultimate não valeria de todo, nada muda.
-  const ultTypeLeg = heroUltType(state.players[seat] || {});
-  if (_canUseUltimate(state, seat) && _ultDamageWorthIt(state, seat, ultTypeLeg)) {
-    const ultAtkLeg = ultKillAttack(state, seat, ultTypeLeg);
-    if (ultAtkLeg) return toPlanner({ type: "ATTACK_RESOLVE", attackerIdx: ultAtkLeg.att_idx, defenderIdx: ultAtkLeg.def_idx, playerId: seat });
-  }
   let phase = "summon";
   let floor = 5;
   const tried = new Set();

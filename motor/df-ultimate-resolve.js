@@ -14,14 +14,16 @@ function data() {
     return D;
 }
 export function getMaxUltimateUses(heroId) {
-    // C-A21: Frosty (1.51.50), Bastion (1.51.53) e Hércules/Diablos (1.51.65)
-    // têm 4 usos no offline; a tabela do servidor estava desatualizada (3).
+    // C-A21: Frosty (1.51.50) e Hércules/Diablos (1.51.65) têm 4 usos
+    // no offline; a tabela do servidor estava desatualizada (3).
+    // (1.51.108 item 13) O Bastion SAIU da lista de 4: a PROTEÇÃO
+    // agora tem 3 usos ("Até 3 usos." no ult_desc).
     const four = new Set([
         "vaughan", "linguarudo", "pirate", "euravia",
-        "thor", "iceWitch", "ironGuard", "hercules", "diablos",
+        "thor", "iceWitch", "hercules", "diablos",
     ]);
     const three = new Set([
-        "princesaSlime", "jekiro", "sangueDragao", "gancho",
+        "princesaSlime", "ironGuard", "jekiro", "sangueDragao", "gancho",
         "paladino", "alquimista", "valmont", "tecnomago",
         "quimera", "sinistrela", "estrelar",
         "tristana",
@@ -47,6 +49,15 @@ function allyCanGainPower(c) {
 }
 function isPower1Champ(c) {
     return !!c && (c.currentPower ?? c.power) === 1;
+}
+/** (1.51.108 item 13) Quem pode receber a PROTEÇÃO do Bastion: qualquer
+ * campeão do campo do dono — menos a apodrecida (não é campeão), menos o
+ * SILENCIADO (1.51.96 item 13a: não recebe outros status) e menos quem
+ * já tem Proteção permanente. Quem já tem Proteção temporária continua
+ * no pool (renova). Espelho do offline (game_state.gd shield_pool). */
+function canGainShield(c) {
+    return !!c && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
+        && !c.silenced && !c.shieldedPermanent && c.shieldedTurns !== -1;
 }
 /** Tristana (Reutilização): aliado com Instantânea que teria efeito válido se entrasse agora. */
 export function canReuseInstant(state, pid, fieldIdx) {
@@ -512,8 +523,12 @@ export function validateUltimatePlay(state, action) {
                 return { ok: false, code: "OWN_CHARMED" };
             break;
         case "targetAllyShield":
-            if (!field.some((c) => isPower1Champ(c)))
-                return { ok: false, code: "NO_POWER1_ALLY" };
+            // (1.51.108 item 13) PROTEÇÃO protege 2 aliados ALEATÓRIOS
+            // (qualquer Poder — antes, só P1): basta um aliado que
+            // possa receber o status (não apodrecida, não silenciado,
+            // sem Proteção permanente).
+            if (!field.some((c) => canGainShield(c)))
+                return { ok: false, code: "NO_VALID_ALLY" };
             break;
         case "reuseInstant":
             if (tp == null || ti == null)
@@ -727,16 +742,26 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             break;
         }
         case "targetAllyShield": {
-            pl.field.forEach((c, i) => {
-                if (!isPower1Champ(c))
-                    return;
-                // (1.51.96 item 13a) SILENCIADO não recebe PROTEÇÃO.
-                if (c.silenced)
-                    return;
+            // (1.51.108 item 13) PROTEÇÃO do Bastion: protege 2
+            // campeões ALEATÓRIOS do campo do dono (qualquer Poder
+            // — antes, TODOS os P1). Embaralha o pool de quem pode
+            // receber o escudo e pega os 2 primeiros (sempre 2
+            // distintos, nunca o mesmo contando como 2); com 1
+            // aliado, protege só ele. Os eventos SHIELD carregam
+            // os índices sorteados — o VFX dos dois lados cobre
+            // só os 2.
+            const pool = pl.field
+                .map((c, i) => ({ c, i }))
+                .filter(({ c }) => canGainShield(c));
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(rng() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            for (const { c, i } of pool.slice(0, 2)) {
                 c.shielded = true;
                 c.shieldedTurns = 1;
                 events.push({ type: "SHIELD", targetP: pid, targetI: i });
-            });
+            }
             break;
         }
         case "incinerate": {
@@ -870,6 +895,18 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             const tgt = srcField[stolen.i];
             srcField.splice(stolen.i, 1);
             tgt.tapped = true;
+            // (1.51.108 L) o puxado fica SILENCIADO: sem instantânea
+            // de entrada, sem ataque livre e sem receber CRESCIMENTO,
+            // INVESTIDA, SOBREPUJAR, FÚRIA, PROTEÇÃO, BARREIRA,
+            // CORROMPER nem INSPIRAR — igual a um silenciado normal
+            // (o cliente já desenha o ícone de SILÊNCIO a partir do
+            // estado; o refresh do turno não devolve o ataque livre
+            // a um silenciado). O ON_ENTER_PENDING abaixo passa a
+            // ser suprimido: silenciado não re-dispara a instantânea
+            // (paridade com o offline — game_state.gd:1087 e o gate
+            // de silenciado do _entry_sequences da tela).
+            tgt.silenced = true;
+            tgt.freeAttack = false;
             pl.field.push(tgt);
             events.push({ type: "HOOK_STEAL", fromP: stolen.p, fromI: stolen.i, toP: pid });
             // U-C04 (offline game_state.gd hook: champion_summoned sem
@@ -879,7 +916,9 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             // auto no mesmo ack ou deixa pendente p/ o humano, como num
             // SUMMON normal). O RETORNO não faz isto (ressuscitar_born
             // bloqueia a entrada — intocado).
-            if (tgt.onEnter) {
+            // (1.51.108 L) SILENCIADO não re-dispara: o pending só
+            // existe quando a instantânea pode de fato resolver.
+            if (tgt.onEnter && !tgt.silenced) {
                 tgt.onEnterConsumed = false;
                 events.push({ type: "ON_ENTER_PENDING", playerId: pid, fieldIdx: pl.field.indexOf(tgt), onEnter: tgt.onEnter });
             }

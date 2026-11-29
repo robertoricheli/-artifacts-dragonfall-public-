@@ -1588,98 +1588,6 @@ export function listTalentPlays(state, seat) {
  * Ultimate jogável (heurística vs-IA, sem peeks).
  * @param {boolean} forceEndOfTurn — iceWitch/pirate só no fim.
  */
-// (1.51.102 item 2) Espelho de `AIBrain._ult_target_killable_by_attack`
-// (ai_brain.gd:313) — mesma regra do planejador (`_ultTargetKillableByAttack`
-// em df-ai-planner.mjs), com os meios locais deste cérebro puro (sem import
-// do motor): o ataque disponível AGORA = aliado não-tapado, sem congelar e
-// sem enfeitiçar, com ações para o custo (attackActionCost, como
-// canAttackAfterGrito); o abate = combatOutcomeOverpower (Sobrepujar no
-// empate, como o offline). O alvo é o mais forte do pool do motor por tipo
-// (no Veneno, o mais forte do campo; no Incinerar, o mais forte sem Barreira
-// e sem queimadura; no Vampirismo, o mais forte P2+; no Fogo e Gelo e no
-// Cometa, o mais forte do campo). O abate conta mesmo mútuo (P2 x P2).
-// Só as 7 Ultimates da 1.51.102 passam por aqui; os outros tipos não mudam.
-// (1.51.102 item 2, FRENTE 1b) Espelho de `AIBrain._ult_kill_attack`
-// (ai_brain.gd:360): o ataque que destrói AGORA o alvo da Ultimate de
-// dano — ou null quando nenhum atacante o destrói neste estado. O
-// abate conta mesmo mútuo (P2 x P2, o caso da Frosty) e só vale com o
-// ataque disponível AGORA (não-tapado, sem congelar e sem enfeitiçar,
-// com ações para o custo, sem Proteção no alvo). Pontuação = a mesma
-// de `scoreAttackAction` para abates (limpo 100, mútuo 40, +PV, +P1,
-// -custo*3) — SEM o veto de CAMPO ao mútuo e SEM o +30 de MITIGAÇÃO.
-// Desempate: menor Poder do atacante, depois menor índice. Com
-// skipStatused=true, o alvo statusado pela própria IA neste turno
-// não conta (o `_best_attack` também não o destrói).
-export function ultKillAttack(state, seat, ultType, skipStatused = true) {
-  const foes = foesExcludingCharmed(state, seat);
-  if (!foes.length) return null;
-  const pw = (t) => t.c.currentPower ?? t.c.power ?? 0;
-  const strongest = (pool) => pool.reduce((best, t) => (!best || pw(t) > pw(best) ? t : best), null);
-  let target = null;
-  switch (ultType) {
-    case "targetEnemy": case "targetEnemyFreeze": case "poison":
-    case "fireAndIce": case "cometStarfall":
-      target = strongest(foes);
-      break;
-    case "incinerate": {
-      const clean = foes.filter((t) => !t.c.barrier && !t.c.barrierPermanent
-        && !(t.c.barrierTurns > 0) && !t.c.burning && !(t.c.burningTurns > 0));
-      if (!clean.length) return null;
-      target = strongest(clean);
-      break;
-    }
-    case "vampirism": {
-      const elig = foes.filter((t) => pw(t) >= 2);
-      if (!elig.length) return null;
-      target = strongest(elig);
-      break;
-    }
-    default:
-      return null;
-  }
-  if (!target || target.c.shielded || target.c.charme) return null;
-  if (skipStatused && (state.aiStatusedUids || new Set()).has(target.c.uid)) return null;
-  const pl = state.players[seat];
-  const actions = pl?.actions ?? 0;
-  const dp = pw(target);
-  let best = null;
-  let bestScore = -9999;
-  let bestPa = 9999;
-  for (let ai = 0; ai < (pl?.field || []).length; ai++) {
-    const a = pl.field[ai];
-    if (!a || a.tapped || a.frozen || a.charme) continue;
-    const cost = attackActionCost(a, target.c);
-    if (actions < cost) continue;
-    const { killD, killA } = combatOutcomeOverpower(a, target.c);
-    if (!killD) continue;
-    const ap = a.currentPower ?? a.power ?? 0;
-    const vpGain = noVpOnDestroy(target.c) ? 0
-      : ((a.constantEffect === "recompensaDupla" && !a.silenced) ? 2 : 1);
-    let score;
-    if (!killA) score = 100 + vpGain * 10 + dp * 2;
-    else score = 40 + vpGain * 10 + (dp - ap) * 2;
-    if (ap === 1) score += 15;
-    if (dp === 1) score += 15;
-    score -= cost * 3;
-    if (score > bestScore || (score === bestScore && ap < bestPa)) {
-      bestScore = score;
-      bestPa = ap;
-      best = { type: "ATTACK_RESOLVE", playerId: seat, attackerIdx: ai,
-        defenderPlayerId: target.p, defenderIdx: target.i,
-        att_idx: ai, def_idx: target.i };
-    }
-  }
-  return best;
-}
-
-function ultTargetKillableByAttack(state, seat, ultType) {
-  // (1.51.102 item 2, FRENTE 1b) Sem mudar o comportamento: o portão
-  // da F1 é "existe ataque que mata o alvo AGORA". O `false` é
-  // essencial — o portão NÃO pula alvo statusado; só o passo de
-  // ORDEM pula.
-  return ultKillAttack(state, seat, ultType, false) !== null;
-}
-
 export function pickUltimate(state, seat, forceEndOfTurn = false) {
   const pl = state.players[seat];
   if (!pl) return null;
@@ -1725,19 +1633,18 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     if (ultType === "targetEnemy" && gatePool[0].pw > 1) return null;
     // CONGELAR (offline): só no mais forte P>=2 NÃO-congelado.
     if (ultType === "targetEnemyFreeze" && (gatePool[0].pw < 2 || gatePool[0].frozen)) return null;
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: pickPool[0].p, targetI: pickPool[0].i };
   }
   if (ultType === "targetAllyShield") {
-    // Bastion: Proteção em todos os aliados de Poder 1 — usa no fim do turno.
+    // Bastion: Proteção em 2 aliados aleatórios (qualquer Poder) — usa no fim do turno.
     if (!forceEndOfTurn) return null;
-    // D-N18 (offline next_action): basta qualquer P1 — a Proteção renova.
-    // (1.51.96 item 13a) e o P1 tem de NÃO estar silenciado: SILENCIADO
+    // D-N18 (offline next_action): basta qualquer aliado que possa receber o status.
+    // (1.51.96 item 13a) e o aliado tem de NÃO estar silenciado: SILENCIADO
     // não recebe outros status.
-    const anyP1 = (pl.field || []).some((c) => c
-      && (c.currentPower ?? c.power) === 1 && !c.silenced);
-    if (!anyP1) return null;
+    const anyShieldable = (pl.field || []).some((c) => c
+      && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
+      && !c.silenced && !c.shieldedPermanent);
+    if (!anyShieldable) return null;
     return { ...base, targetP: null, targetI: null };
   }
   if (ultType === "incinerate") {
@@ -1752,8 +1659,6 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     }
     if (!pool.length) return null;
     pool.sort((a, b) => b.pw - a.pw);
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: pool[0].p, targetI: pool[0].i };
   }
   if (ultType === "targetAlly" || ultType === "targetAllyFreeAttack") {
@@ -1801,8 +1706,6 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
       && !(c.charme && c.charmeOriginalOwner === seat));
     if (!foes.length) return null;
     if (foes.length === 1 && (foes[0].currentPower ?? foes[0].power ?? 0) === 1) return null;
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: null, targetI: null };
   }
   if (ultType === "banish") {
@@ -1913,8 +1816,6 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
       && !(c.charme && c.charmeOriginalOwner === seat));
     const foeP1 = foes.filter((c) => (c.currentPower ?? c.power ?? 0) <= 1).length;
     if (!(foeP1 > myP1 && foes.length > (pl.field || []).length)) return null;
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: null, targetI: null };
   }
   if (ultType === "hook") {
@@ -1950,8 +1851,6 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
       .filter((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.poisoned);
     if (!foes.length) return null;
     foes.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: foes[0].p, targetI: foes[0].i };
   }
   if (ultType === "vampirism") {
@@ -1964,8 +1863,6 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // com TARGET_REQUIRED — espelha o auto_pick_uid offline: o mais
     // forte P2+ entre os adversários, menos o próprio enfeitiçado.
     foes.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
-    // (1.51.102 item 2) o alvo já morre atacando — guarda a Ultimate.
-    if (ultTargetKillableByAttack(state, seat, ultType)) return null;
     return { ...base, targetP: foes[0].p, targetI: foes[0].i };
   }
   if (ultType === "scareReturn") {
@@ -2166,7 +2063,6 @@ export const DfAiHardBrain = {
   pickOnEnterResolution,
   listTalentPlays,
   pickUltimate,
-  ultKillAttack,
   pickNextAction,
   MAX_FIELD,
   MAX_HAND,

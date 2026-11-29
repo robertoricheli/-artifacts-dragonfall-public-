@@ -146,7 +146,25 @@ function syncWallActive(p) {
         return;
     p.wallActive = (p.field || []).some((c) => c && c.wallBuff);
 }
-/** Desafiante: +2 só se o portador for o único Campeão do dono. */
+/** Desafiante: +2 só se o portador for o único Campeão do dono.
+ * (1.51.108 F) regra (a): ao PERDER o status, o Poder nunca cai
+ * abaixo do base — a remoção usa o base como piso, não 0.
+ * Regra (b): com o status ativo, chegar ao Poder base por perda de
+ * Poder tira o status NA HORA e PARA SEMPRE (`desafianteBroken`:
+ * o recalc nunca reaplica — a perda NORMAL, por deixar de estar
+ * sozinho, volta quando fica sozinho de novo). A checagem aqui é a
+ * rede central (o motor roda o recalc ao fim de cada ação): cobre
+ * qualquer caminho de perda, além dos pontos centrais
+ * (reduceChampionPower, expireFuryStacks). */
+function checkDesafianteBroken(champ) {
+    const active = !!(champ && (champ.desafianteAtivo || (champ.desafianteBuff ?? 0) > 0));
+    const base = champ?.basePower ?? champ?.power ?? 0;
+    if (active && (champ.currentPower ?? 0) <= base) {
+        champ.desafianteAtivo = false;
+        champ.desafianteBuff = 0;
+        champ.desafianteBroken = true;
+    }
+}
 function recalcDesafiante(state) {
     const count = state.playersCount ?? state.players?.length ?? 0;
     for (let p = 0; p < count; p++) {
@@ -154,13 +172,18 @@ function recalcDesafiante(state) {
         field.forEach((c) => {
             if (!c)
                 return;
+            // (1.51.108 F) rede central da regra (b): ativo e no base
+            // -> quebrou para sempre (não soma o +2 de volta).
+            checkDesafianteBroken(c);
+            if (c.desafianteBroken)
+                return;
             const alone = field.length === 1 && hasDesafiante(c);
             if (alone && !c.desafianteAtivo) {
                 c.currentPower = (c.currentPower ?? 0) + 2;
                 c.desafianteAtivo = true;
             }
             else if (!alone && c.desafianteAtivo) {
-                c.currentPower = Math.max(0, (c.currentPower ?? 0) - 2);
+                c.currentPower = Math.max(c.basePower ?? c.power ?? 0, (c.currentPower ?? 0) - 2);
                 c.desafianteAtivo = false;
             }
         });
@@ -202,6 +225,8 @@ function bounceChampionToHand(state, ownerP, fieldIdx) {
     champ.prisaoPrismatica = false;
     champ.urso_pesado = false;
     champ.desafianteAtivo = false;
+    champ.desafianteBuff = 0;
+    champ.desafianteBroken = false; // (1.51.108 F) voltar à mão limpa a quebra, igual ao inspirarBroken
     champ.inspirarBuff = 0;
     champ.inspiracao = false;
     champ.inspirarBroken = false;
@@ -393,6 +418,9 @@ function expireFuryStacks(champ) {
     champ.fury = false;
     champ.furyTurns = 0;
     champ.furyBonusActive = false;
+    // (1.51.108 F) DESAFIANTE — regra (b): a perda pela Fúria
+    // expirando também pode deixar o campeão só com o base.
+    checkDesafianteBroken(champ);
     return stacks;
 }
 const POWER_REDUCTION_DESTROY_REASONS = Object.freeze([
@@ -1497,6 +1525,9 @@ function reduceChampionPower(champ, amount, opts = {}) {
     const furyStacksRemoved = powerLost && outsideOwnTurn
         ? consumeFuryStacks(champ, champ.vulnerable ? getFuryStacks(champ) : amount)
         : 0;
+    // (1.51.108 F) DESAFIANTE — regra (b): chegar ao Poder base com
+    // o status ativo tira o status na hora e para sempre.
+    checkDesafianteBroken(champ);
     return {
         dissolvedWall,
         clearedFury: furyStacksRemoved > 0 && getFuryStacks(champ) === 0,
@@ -2113,6 +2144,7 @@ const DfRules = {
     hasSepararTarget,
     hasCharmeSpace,
     recalcDesafiante,
+    checkDesafianteBroken, // (1.51.108 F) regra (b) do DESAFIANTE
     effectiveMaxField,
     bounceChampionToHand,
     hasLacoDeSangue,
