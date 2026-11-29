@@ -647,10 +647,13 @@ function playerPublic(p) {
     avatarHeroId: p.avatarHeroId || null,
     hubBackgroundId: p.hubBackgroundId || null,
     avatarColor: p.avatarColor || null,
-    avatarFrame: p.avatarFrame || null,
+    avatarFrame: normAvatarFrame(p.avatarFrame) || null,
     battleBg: p.battleBg || null,
     diamonds: Math.max(0, p.diamonds | 0),
-    profileBg: p.profileBg || null,
+    // (1.51.109) fundo do perfil: só o TEMPLO DE AZGADIA ("2").
+    // Conta sem o campo (todas as antigas — o campo é novo no
+    // servidor) lê "2": fallback no servidor, sem migração.
+    profileBg: p.profileBg ?? "2",
     language: LANGUAGE_IDS.has(p.language) ? p.language : null,
     country: typeof p.country === "string" && COUNTRY_ALPHA3.has(p.country.toUpperCase()) ? p.country.toUpperCase() : null,
     customDecks: Array.isArray(p.customDecks) ? p.customDecks : null,
@@ -709,6 +712,30 @@ function normCustomField(v) {
   if (typeof v !== "string") return null;
   const s = v.trim();
   if (!s || s.length > 32) return null;
+  return s;
+}
+
+/** Fundo do perfil (1.51.109): SÓ o TEMPLO DE AZGADIA fica no jogo
+ *  (índice canônico "2", o mesmo de antes — o cliente e o cfg guardam
+ *  o índice). Qualquer índice que chegue ("0".."5" de cliente antigo
+ *  ou valor guardado) vira "2"; valor não-numérico é IGNORADO (null),
+ *  como normCustomField — nunca 400 aqui. */
+function normProfileBg(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (!s || !/^-?\d+$/.test(s)) return null;
+  return "2";
+}
+
+/** Moldura do avatar (1.51.109): a moldura 1 saiu do jogo — quem
+ *  tem "1" guardado passa a usar a 2 (padrão). Normaliza na escrita
+ *  (PATCH e importação de progresso) e na leitura (playerPublic),
+ *  para a conta migrar mesmo sem um novo sync do cliente. */
+function normAvatarFrame(v) {
+  if (v == null) return null;
+  const s = normCustomField(String(v));
+  if (s == null) return null;
+  if (s === "1") return "2";
   return s;
 }
 
@@ -809,13 +836,14 @@ async function authRegister(req, body) {
     passwordEnc: null,
     displayName: null,
     displayNameLocked: false,
-    avatarHeroId: null,
+    // (1.51.109) jogador novo: avatar Eurávia + fundo TEMPLO DE AZGADIA.
+    avatarHeroId: "euravia",
     hubBackgroundId: null,
     avatarColor: null,
     avatarFrame: null,
     battleBg: null,
     diamonds: 0,
-    profileBg: null,
+    profileBg: "2",
     language: null,
     customDecks: null,
     xpTotal: 0,
@@ -985,13 +1013,14 @@ async function authGoogle(req, body) {
     provider: "google",
     displayName: name,
     displayNameLocked: false,
-    avatarHeroId: null,
+    // (1.51.109) jogador novo: avatar Eurávia + fundo TEMPLO DE AZGADIA.
+    avatarHeroId: "euravia",
     hubBackgroundId: null,
     avatarColor: null,
     avatarFrame: null,
     battleBg: null,
     diamonds: 0,
-    profileBg: null,
+    profileBg: "2",
     language: null,
     customDecks: null,
     xpTotal: 0,
@@ -1300,11 +1329,19 @@ async function authProfile(req, body) {
   // Customização por conta (1.51.70): cor/moldura do avatar e fundo de
   // batalha. Valores inválidos são ignorados (normCustomField → null).
   // Fundo do perfil (2026-11-25): mesmo padrão — string com o índice 0..5.
-  for (const [bodyKey, playerKey] of [["avatarColor", "avatarColor"], ["avatarFrame", "avatarFrame"], ["battleBg", "battleBg"], ["profileBg", "profileBg"]]) {
+  for (const [bodyKey, playerKey] of [["avatarColor", "avatarColor"], ["avatarFrame", "avatarFrame"], ["battleBg", "battleBg"]]) {
     if (body[bodyKey] != null) {
-      const v = normCustomField(body[bodyKey]);
+      // (1.51.109) a moldura 1 saiu do jogo: "1" vira "2" na escrita.
+      const v = bodyKey === "avatarFrame" ? normAvatarFrame(body[bodyKey]) : normCustomField(body[bodyKey]);
       if (v != null) player[playerKey] = v;
     }
+  }
+
+  // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2") —
+  // qualquer índice que chegue vira "2" (normProfileBg).
+  if (body.profileBg != null) {
+    const v = normProfileBg(body.profileBg);
+    if (v != null) player.profileBg = v;
   }
 
   if (body.language != null) {
@@ -1513,10 +1550,14 @@ async function authProfileImport(req, body) {
   // ausente/null não apaga o que já existe. Fundo do perfil (2026-11-25)
   // segue o mesmo padrão.
   const customFields = {};
-  for (const key of ["avatarColor", "avatarFrame", "battleBg", "profileBg"]) {
-    const v = normCustomField(body?.[key]);
+  for (const key of ["avatarColor", "avatarFrame", "battleBg"]) {
+    // (1.51.109) a moldura 1 saiu do jogo: "1" vira "2" na escrita.
+    const v = key === "avatarFrame" ? normAvatarFrame(body?.[key]) : normCustomField(body?.[key]);
     if (v != null) customFields[key] = v;
   }
+  // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2").
+  const pb = normProfileBg(body?.profileBg);
+  if (pb != null) customFields.profileBg = pb;
   // Coleção: união do starter com as cartas dos baralhos; heróis:
   // união com o avatar e os heróis da jornada resgatada.
   const ownedCards = new Set(Array.isArray(player.ownedCards) ? player.ownedCards.map(String) : []);
@@ -1565,15 +1606,33 @@ async function authProfileImport(req, body) {
 
 function marketPayload(player, extra = {}) {
   const m = player.market || { cards: [], dailyAt: Date.now() };
+  // (1.51.109 mercado, M5) ciclo global :00/:20/:40 UTC. `cycleStart` é o
+  // início do ciclo do mercado guardado; mercado antigo (só `dailyAt`,
+  // sem `cycleStart`) usa o ciclo que contém o `dailyAt`. `dailyAt`
+  // continua no payload, espelhando o início do ciclo, para leituras
+  // antigas não quebrarem. `nextRotationAt` passa a ser o próximo
+  // ciclo (mesmo valor de `nextCycleAt`).
+  const now = Date.now();
+  const cycleStart = Number.isFinite(m.cycleStart)
+    ? m.cycleStart
+    : Math.floor((m.dailyAt || now) / MARKET_ROTATION_MS) * MARKET_ROTATION_MS;
+  const refreshesUsed = Math.max(0, Number(m.refreshesUsed) | 0);
+  // Escada de atualização manual no ciclo: 1ª=1, 2ª=2, 3ª=4 moedas
+  // (espelha REFRESH_COSTS de df-market.mjs; o teto é 4 e o limite é 3).
+  const refreshLadder = [1, 2, 4];
   return {
     ok: true,
     market: {
       cards: Array.isArray(m.cards) ? m.cards : [],
       dailyAt: m.dailyAt,
-      nextRotationAt: (m.dailyAt || Date.now()) + MARKET_ROTATION_MS,
+      nextRotationAt: cycleStart + MARKET_ROTATION_MS,
+      cycleStart,
+      nextCycleAt: cycleStart + MARKET_ROTATION_MS,
+      refreshesUsed,
     },
     price: CARD_PRICE,
-    refreshCost: REFRESH_COST,
+    refreshCost: refreshLadder[Math.min(refreshesUsed, refreshLadder.length - 1)],
+    maxRefreshes: 3,
     coins: Math.max(0, player.coins | 0),
     player: playerPublic(player),
     ...extra,

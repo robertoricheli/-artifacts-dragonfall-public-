@@ -4,9 +4,23 @@
  */
 
 export const MARKET_SIZE = 6;
-export const CARD_PRICE = 8;
+export const CARD_PRICE = 10;
 export const REFRESH_COST = 1;
 export const MARKET_ROTATION_MS = 20 * 60 * 1000;
+/** Escada de atualização manual dentro de um ciclo: 1ª=1, 2ª=2, 3ª=4 (teto 4). */
+export const REFRESH_COSTS = [1, 2, 4];
+export const MAX_REFRESHES = 3;
+
+/** Início do ciclo global (:00/:20/:40 UTC) que contém `now`. */
+export function cycleStartFor(now = Date.now()) {
+  return Math.floor(now / MARKET_ROTATION_MS) * MARKET_ROTATION_MS;
+}
+
+/** Próximo custo da escada para quem já usou `used` atualizações no ciclo. */
+export function refreshCostFor(used) {
+  const u = Math.max(0, Number(used) | 0);
+  return REFRESH_COSTS[Math.min(u, REFRESH_COSTS.length - 1)];
+}
 export const DECK_SLOTS = 24;
 export const DECK_COUNT = 5;
 
@@ -92,20 +106,35 @@ function padSlots(names) {
 }
 
 /**
- * Garante mercado válido: rotação a cada 24h (grátis) e remove cartas já possuídas
- * ou inexistentes (repondo o slot). Devolve { market, changed }.
+ * Garante mercado válido: rotação no ciclo global de 20 min (:00/:20/:40 UTC,
+ * grátis) e remove cartas já possuídas ou inexistentes (repondo o slot).
+ * O mercado é { cards, cycleStart, refreshesUsed } — `dailyAt` é mantido
+ * espelhando `cycleStart` só por compatibilidade com leituras antigas.
+ * Mercado legado (só `dailyAt`, sem `cycleStart`): o ciclo dele é o ciclo
+ * que contém o `dailyAt`; se for um ciclo passado, sorteia de novo.
+ * Devolve { market, changed }.
  */
 export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Math.random) {
   const valid = new Set(playablePool(cardDefs).map((c) => c.name));
   const ownedSet = new Set(owned || []);
-  const fresh = !market || !Array.isArray(market.cards) || !Number.isFinite(market.dailyAt)
-    || now - market.dailyAt >= MARKET_ROTATION_MS;
+  const cycleStart = cycleStartFor(now);
+  const storedCycle = market && Number.isFinite(market.cycleStart)
+    ? market.cycleStart
+    : (market && Number.isFinite(market.dailyAt) ? cycleStartFor(market.dailyAt) : null);
+  const fresh = !market || !Array.isArray(market.cards) || storedCycle == null
+    || storedCycle !== cycleStart;
   if (fresh) {
     return {
       changed: true,
-      market: { cards: padSlots(rollCards(cardDefs, owned, [], MARKET_SIZE, rng)), dailyAt: now },
+      market: {
+        cards: padSlots(rollCards(cardDefs, owned, [], MARKET_SIZE, rng)),
+        cycleStart,
+        dailyAt: cycleStart,
+        refreshesUsed: 0,
+      },
     };
   }
+  const refreshesUsed = Math.max(0, Number(market.refreshesUsed) | 0);
   let changed = false;
   const cards = padSlots(market.cards.map((n) => (n && valid.has(n) && !ownedSet.has(n) ? n : null)));
   for (let i = 0; i < MARKET_SIZE; i++) {
@@ -115,7 +144,7 @@ export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Ma
       if (n) { cards[i] = n; changed = true; }
     }
   }
-  return { changed, market: { cards, dailyAt: market.dailyAt } };
+  return { changed, market: { cards, cycleStart, dailyAt: cycleStart, refreshesUsed } };
 }
 
 /** Compra: exige carta no mercado e Moedas >= preço. Repõe o slot na hora. */
@@ -130,18 +159,40 @@ export function buyCard(state, name, cardDefs, rng = Math.random) {
   cards[idx] = null;
   const [replacement] = rollCards(cardDefs, ownedCards, cards, 1, rng);
   cards[idx] = replacement || null;
+  const cycleStart = Number.isFinite(market.cycleStart)
+    ? market.cycleStart
+    : cycleStartFor(Number.isFinite(market.dailyAt) ? market.dailyAt : Date.now());
   return {
     ok: true,
     slot: idx,
     coins: (state.coins | 0) - CARD_PRICE,
     ownedCards,
-    market: { cards, dailyAt: market.dailyAt },
+    market: {
+      cards,
+      cycleStart,
+      dailyAt: cycleStart,
+      refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0),
+    },
   };
 }
 
-/** Atualizar mercado: custa 1 Moeda e troca as 6 cartas. */
-export function refreshMarket(state, cardDefs, rng = Math.random) {
-  if ((state.coins | 0) < REFRESH_COST) return { ok: false, error: "NOT_ENOUGH_COINS" };
+/**
+ * Atualizar mercado (manual): escada 1ª=1, 2ª=2, 3ª=4 moedas, no máximo
+ * 3 por ciclo; a 4ª tentativa no mesmo ciclo é recusada (MAX_REFRESHES).
+ * Se o ciclo virou desde o último mercado, o ciclo novo começa zerado
+ * (o ensureMarket do authMarket já teria sorteado, mas aqui também vale).
+ * Troca as 6 cartas, excluindo possuídas.
+ */
+export function refreshMarket(state, cardDefs, now = Date.now(), rng = Math.random) {
+  const cycleStart = cycleStartFor(now);
+  const stored = state.market || {};
+  const storedCycle = Number.isFinite(stored.cycleStart)
+    ? stored.cycleStart
+    : (Number.isFinite(stored.dailyAt) ? cycleStartFor(stored.dailyAt) : null);
+  const used = storedCycle === cycleStart ? Math.max(0, Number(stored.refreshesUsed) | 0) : 0;
+  if (used >= MAX_REFRESHES) return { ok: false, error: "MAX_REFRESHES" };
+  const cost = refreshCostFor(used);
+  if ((state.coins | 0) < cost) return { ok: false, error: "NOT_ENOUGH_COINS" };
   const current = state.market?.cards || [];
   let names = rollCards(cardDefs, state.ownedCards, current, MARKET_SIZE, rng);
   if (names.length < MARKET_SIZE) {
@@ -150,7 +201,7 @@ export function refreshMarket(state, cardDefs, rng = Math.random) {
   }
   return {
     ok: true,
-    coins: (state.coins | 0) - REFRESH_COST,
-    market: { cards: padSlots(names), dailyAt: state.market?.dailyAt ?? Date.now() },
+    coins: (state.coins | 0) - cost,
+    market: { cards: padSlots(names), cycleStart, dailyAt: cycleStart, refreshesUsed: used + 1 },
   };
 }
