@@ -124,10 +124,19 @@ export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Ma
   const fresh = !market || !Array.isArray(market.cards) || storedCycle == null
     || storedCycle !== cycleStart;
   if (fresh) {
+    // (1.51.111 F-A) a virada de ciclo traz cartas NOVAS: o sorteio
+    // exclui as ofertas do ciclo anterior. Se o monte de cartas que
+    // o jogador não tem não der 6 novas, completa com o que houver
+    // (mesmo padrão em duas passadas do refreshMarket).
+    const prev = Array.isArray(market?.cards) ? market.cards.filter(Boolean) : [];
+    let cards = rollCards(cardDefs, owned, prev, MARKET_SIZE, rng);
+    if (cards.length < MARKET_SIZE) {
+      cards = cards.concat(rollCards(cardDefs, owned, cards, MARKET_SIZE - cards.length, rng));
+    }
     return {
       changed: true,
       market: {
-        cards: padSlots(rollCards(cardDefs, owned, [], MARKET_SIZE, rng)),
+        cards: padSlots(cards),
         cycleStart,
         dailyAt: cycleStart,
         refreshesUsed: 0,
