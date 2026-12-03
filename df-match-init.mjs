@@ -49,6 +49,17 @@ function buildDecks(state, cardDefs, deckSeed, deckCardNames) {
     if (!byName.has(c.name)) byName.set(c.name, c);
   }
   const uniqueByName = [...byName.values()];
+  // (1.51.112) baralhos antigos usam os nomes pré-renome: resolve pelo
+  // cardRenameMap do motor antes do lookup exato; nomes novos passam
+  // direto. A dedupe é pelo nome RESOLVIDO (um baralho com AMIGÃO e
+  // MECHA DE COMBATE não duplica a carta).
+  const { DfData } = bootDragonfallEngine();
+  const resolveDeckName = (nm) => {
+    const n = String(nm || "").trim();
+    if (!n || byName.has(n)) return n;
+    const r = DfData?.resolveCardName ? DfData.resolveCardName(n) : n;
+    return r || n;
+  };
 
   for (let p = 0; p < state.players.length; p++) {
     const names = Array.isArray(deckCardNames?.[p]) ? deckCardNames[p] : null;
@@ -56,7 +67,7 @@ function buildDecks(state, cardDefs, deckSeed, deckCardNames) {
       const deck = [];
       const seen = new Set();
       for (const n of names) {
-        const nm = String(n || "").trim();
+        const nm = resolveDeckName(n);
         if (!nm || seen.has(nm)) continue;
         const card = byName.get(nm);
         if (!card) continue;

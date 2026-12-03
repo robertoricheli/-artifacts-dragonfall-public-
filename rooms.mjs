@@ -280,14 +280,14 @@ export function leaveRoom(room, socketId) {
 
 /**
  * Nível do perfil — MESMA fórmula do cliente (Profile.level(),
- * DRAGONFALL/scripts/profile.gd: XP_PER_LEVEL=10, JOURNEY_MAX_LEVEL=62):
- * 1 + floor(xp/10), entre 1 e 62. NÃO usar statsFromTotalXp de
+ * DRAGONFALL/scripts/profile.gd: XP_PER_LEVEL=10, JOURNEY_MAX_LEVEL=200):
+ * 1 + floor(xp/10), entre 1 e 200. NÃO usar statsFromTotalXp de
  * df-auth.mjs aqui: aquela curva (custo level+1 por nível) é outra e
  * divergiria do nível que o próprio jogador vê no perfil dele.
  */
 export function levelFromXp(xp) {
   const n = Math.floor((Number(xp) || 0) / 10);
-  return Math.min(62, Math.max(1, 1 + n));
+  return Math.min(200, Math.max(1, 1 + n));
 }
 
 /**

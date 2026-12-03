@@ -49,7 +49,7 @@ const heroDefs = [
     { id: 'quimera', name: 'Quimera', emoji: '🐍', image: 'heroes/quimera.png', ultimateName: 'Envenenar',
         ultimateDesc: 'Escolha um Campeão adversário. Ele fica envenenado e será destruído em 2 rodadas (no início do seu 2º próximo turno). Até 3 usos.',
         ultimateType: 'poison' },
-    { id: 'hercules', name: 'Hércules', emoji: '💪', image: 'heroes/hercules.png', ultimateName: 'Força Infinita',
+    { id: 'hercules', name: 'Gaia', emoji: '💪', image: 'heroes/hercules.png', ultimateName: 'Força Infinita',
         ultimateDesc: 'TODOS os seus Campeões aliados em campo ganham +1 de Poder permanente a cada rodada (igual ao Filhote de Dragão). Até 3 usos por partida.',
         ultimateType: 'infinitePower' },
     { id: 'sinistrela', name: 'Sinistrela', emoji: '😨', image: 'heroes/sinistrela.png', ultimateName: 'Amedrontar',
@@ -170,7 +170,7 @@ const cardDefs = [
         abilityName: "Fortalecer",
         abilityDesc: "Acrescente +1 de Poder a um Campeão.", onDestroy: null,
         onEnter: "fortalecer", composedFace: true },
-    { name: "GAIA", power: 2, category: "champion", abilityType: "instant", abilityName: "Fortalecer",
+    { name: "AQUÁRIA", power: 2, category: "champion", abilityType: "instant", abilityName: "Fortalecer",
         abilityDesc: "Acrescente +1 de Poder a um Campeão.", onDestroy: null,
         onEnter: "fortalecer", composedFace: true },
     { name: "COME PEDRA", power: 1, category: "champion", abilityType: "constant",
@@ -478,11 +478,11 @@ const cardDefs = [
         abilityName: "Incendiar",
         abilityDesc: "Escolha um Campeão adversário. Ele ficará Em Chamas, perdendo 1 ponto de poder por rodada.",
         onDestroy: null, onEnter: "incendiar", composedFace: true },
-    { name: "MINOTAURO", power: 2, category: "champion", abilityType: "constant",
+    { name: "LEONA", power: 2, category: "champion", abilityType: "constant",
         abilityName: "Crescimento",
         abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
         onDestroy: null, onEnter: null, composedFace: true },
-    { name: "GUARDIÃO DA CHAVE", power: 1, category: "champion", abilityType: "constant",
+    { name: "ADAMANTOISE", power: 1, category: "champion", abilityType: "constant",
         abilityName: "Crescimento",
         abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
         onDestroy: null, onEnter: null, composedFace: true },
@@ -545,12 +545,12 @@ const cardDefs = [
         abilityName: "Muralha",
         abilityDesc: "Enquanto estiver fora do turno, ganha +1 de Poder. No início do seu turno, perde o ponto de poder recebido.",
         onDestroy: null, onEnter: null, constantEffect: "muralha", muralhaNativa: true, composedFace: true },
-    { name: "ALEXANDER", power: 2, category: "champion", abilityType: "constant",
+    { name: "GUARDIÃO DA CHAVE", power: 2, category: "champion", abilityType: "constant",
         abilityName: "Muralha",
         abilityDesc: "Enquanto estiver fora do turno, ganha +1 de Poder. No início do seu turno, perde o ponto de poder recebido.",
         onDestroy: null, onEnter: null, constantEffect: "muralha", muralhaNativa: true, composedFace: true },
     // SEPARAR: divide inimigo P2 em 2 cópias P1.
-    { name: "APRENDIZ DE FEITICEIRA", power: 1, category: "champion", abilityType: "instant",
+    { name: "MULAN", power: 1, category: "champion", abilityType: "instant",
         abilityName: "Separar",
         abilityDesc: "Escolha um Campeão com Poder 2. Ele irá se dividir em 2 Campeões com Poder 1!",
         onDestroy: null, onEnter: "separar", composedFace: true },
@@ -586,7 +586,7 @@ const cardDefs = [
         abilityDesc: "Ao entrar em campo, o jogador adversário perde 1 Ponto de Vitória.",
         onDestroy: null, onEnter: "enfraquecer", composedFace: true },
     // ENERGIZAR: +1 uso de Ultimate.
-    { name: "AMIGÃO", power: 1, category: "champion", abilityType: "instant",
+    { name: "MECHA DE COMBATE", power: 1, category: "champion", abilityType: "instant",
         abilityName: "Energizar",
         abilityDesc: "Ao entrar em campo, você ganha 1 Energia: +1 uso de Ultimate nesta partida.",
         onDestroy: null, onEnter: "energizar", composedFace: true },
@@ -650,6 +650,12 @@ const DfData = {
         OVELINA: "MENINA URSO",
         BOLT: "TEMPESTA",
         // AMIGÃO→PANTEÃO removido: AMIGÃO é carta nova (Energizar).
+        // Renomes 1.51.112 (mesma carta, nome novo) — baralhos antigos.
+        AMIGÃO: "MECHA DE COMBATE",
+        "APRENDIZ DE FEITICEIRA": "MULAN",
+        GAIA: "AQUÁRIA",
+        ALEXANDER: "GUARDIÃO DA CHAVE",
+        MINOTAURO: "LEONA",
         // MEDUSA foi renomeada para MANDAGORA (mesma carta, arte nova).
         // O alias antigo MANDAGORA→MARTIS foi removido: o nome agora
         // pertence à ex-MEDUSA, então mantê-lo desviaria a carta errada.
@@ -658,7 +664,6 @@ const DfData = {
         "JAY O BRIGÃO": "FURIOSA",
         FIONA: "GRIZZLY",
         ONI: "GRIZZLY",
-        LEONA: "GRIZZLY",
         "SIR DUCKAN": "SIR DUNKAN",
         "PÉ GRANDE": "MAGO DE GELO",
         // ALIEN→TARTARUGA VENENOSA e FLY→FURIOSA removidos: os destinos

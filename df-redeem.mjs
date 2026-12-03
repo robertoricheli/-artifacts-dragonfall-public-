@@ -24,7 +24,7 @@ const PRODUCTION_TABLE = Object.freeze([
 
 export const PROMO_COINS = 16;
 export const DEV_COINS = 10000;
-export const DEV_LEVEL = 62;
+export const DEV_LEVEL = 200;
 
 export const REDEEM_REWARDS = Object.freeze({
   "promo-2026": Object.freeze({ type: "coins", coins: PROMO_COINS, diamonds: 0 }),

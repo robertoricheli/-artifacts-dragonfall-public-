@@ -1,13 +1,15 @@
 /**
  * Dragonfall — Jornada do Jogador (lógica pura).
  * Todo jogador começa só com a Eurávia; os outros heróis e as Moedas são
- * resgatados por nível (1–62). Autoridade: o servidor.
+ * resgatados por nível (1–200; 63–200 só moedas, 15 por nível).
+ * Autoridade: o servidor.
  */
 
-export const JOURNEY_COINS = 4;
+export const JOURNEY_COINS = 10;
+export const JOURNEY_COINS_LATE = 15;
 export const START_HERO_ID = "euravia";
 
-/** Heróis por nível; os demais níveis (2–62) dão JOURNEY_COINS Moedas. */
+/** Heróis por nível; os demais níveis (2–200) dão moedas: 10 até 62, 15 de 63 em diante. */
 const HERO_LEVELS = {
   1: "euravia",
   5: "ironGuard",
@@ -32,7 +34,7 @@ const HERO_LEVELS = {
   62: "jekiro",
 };
 
-export const JOURNEY_MAX_LEVEL = 62;
+export const JOURNEY_MAX_LEVEL = 200;
 
 export const JOURNEY_REWARDS = Object.freeze(
   Array.from({ length: JOURNEY_MAX_LEVEL }, (_, i) => {
@@ -40,7 +42,7 @@ export const JOURNEY_REWARDS = Object.freeze(
     const heroId = HERO_LEVELS[level];
     return Object.freeze(heroId
       ? { level, type: "hero", heroId }
-      : { level, type: "coins", coins: JOURNEY_COINS });
+      : { level, type: "coins", coins: level >= 63 ? JOURNEY_COINS_LATE : JOURNEY_COINS });
   }),
 );
 

@@ -113,8 +113,49 @@ function unlockAllContext() {
  * baralhos existentes nunca são sobrescritos (1.51.70, item 3).
  * Devolve true se o jogador foi alterado (precisa persistir).
  */
+/**
+ * Renomes 1.51.112 — migração one-shot por conta (espelho do cliente,
+ * profile.gd/deck_store.gd marca `renames_151112`). Baralhos e coleção
+ * guardados com os nomes antigos passam aos novos: AMIGÃO→MECHA DE
+ * COMBATE, APRENDIZ DE FEITICEIRA→MULAN, GAIA→AQUÁRIA, ALEXANDER→
+ * GUARDIÃO DA CHAVE, MINOTAURO→LEONA e GUARDIÃO DA CHAVE→ADAMANTOISE
+ * (este último NÃO vai para o cardRenameMap do motor: o nome novo
+ * "GUARDIÃO DA CHAVE" é uma carta válida e precisa resolver para si
+ * mesmo no buildDecks). Idempotente: com a flag ligada, nada muda.
+ * Devolve true se o jogador foi alterado (precisa persistir).
+ */
+const RENAMES_151112 = Object.freeze({
+  "AMIGÃO": "MECHA DE COMBATE",
+  "APRENDIZ DE FEITICEIRA": "MULAN",
+  "GAIA": "AQUÁRIA",
+  "ALEXANDER": "GUARDIÃO DA CHAVE",
+  "MINOTAURO": "LEONA",
+  "GUARDIÃO DA CHAVE": "ADAMANTOISE",
+});
+function ensureRenames151112(player) {
+  if (!player || player.renames151112) return false;
+  if (Array.isArray(player.customDecks)) {
+    for (const deck of player.customDecks) {
+      if (!deck || !Array.isArray(deck.cards)) continue;
+      for (let i = 0; i < deck.cards.length; i++) {
+        const c = deck.cards[i];
+        if (typeof c === "string" && RENAMES_151112[c]) deck.cards[i] = RENAMES_151112[c];
+      }
+    }
+  }
+  if (Array.isArray(player.ownedCards)) {
+    for (let i = 0; i < player.ownedCards.length; i++) {
+      const c = player.ownedCards[i];
+      if (typeof c === "string" && RENAMES_151112[c]) player.ownedCards[i] = RENAMES_151112[c];
+    }
+  }
+  player.renames151112 = 1;
+  return true;
+}
+
 function ensureCollection(player) {
   let changed = ensureJourneyState(player);
+  if (ensureRenames151112(player)) changed = true;
   if (!Array.isArray(player.ownedCards) || !player.ownedCards.length) {
     const owned = rollStarter(getCardDefs());
     player.ownedCards = owned;
@@ -614,8 +655,8 @@ function xpRequiredForLevelUp(level) {
 const XP_PER_LEVEL = 10;
 
 /**
- * Curva de nível ÚNICA do servidor: 10 XP por nível, teto 62 — a mesma do
- * cliente (Profile.level = 1 + xp/10, JOURNEY_MAX_LEVEL = 62) e da sala
+ * Curva de nível ÚNICA do servidor: 10 XP por nível, teto 200 — a mesma do
+ * cliente (Profile.level = 1 + xp/10, JOURNEY_MAX_LEVEL = 200) e da sala
  * (rooms.mjs levelFromXp). Antes era triangular (10, 20, 30…), e o
  * /auth/me devolvia nível 6 com 25 XP enquanto a sala mostrava 3 — e a
  * Jornada liberava recompensa adiantada.
@@ -1537,6 +1578,16 @@ async function authProfileImport(req, body) {
     const norm = normalizeCustomDecks(body.customDecks, null);
     if (!norm.ok) return { status: 400, data: { ok: false, error: norm.error } };
     decks = norm.decks;
+    // (1.51.112) importação de conta fresca com nomes pré-renome: aplica
+    // o mesmo mapa da migração (a flag já foi ligada pelo withCollection
+    // acima, então a migração não passaria por estes baralhos).
+    for (const d of decks) {
+      if (d && Array.isArray(d.cards)) {
+        for (let i = 0; i < d.cards.length; i++) {
+          if (typeof d.cards[i] === "string" && RENAMES_151112[d.cards[i]]) d.cards[i] = RENAMES_151112[d.cards[i]];
+        }
+      }
+    }
   }
   // Avatar (precisa ser um herói válido).
   let avatarHeroId = null;
