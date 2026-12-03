@@ -49,7 +49,7 @@ const heroDefs = [
     { id: 'quimera', name: 'Quimera', emoji: '🐍', image: 'heroes/quimera.png', ultimateName: 'Envenenar',
         ultimateDesc: 'Escolha um Campeão adversário. Ele fica envenenado e será destruído em 2 rodadas (no início do seu 2º próximo turno). Até 3 usos.',
         ultimateType: 'poison' },
-    { id: 'hercules', name: 'Gaia', emoji: '💪', image: 'heroes/hercules.png', ultimateName: 'Força Infinita',
+    { id: 'hercules', name: 'Gaia', emoji: '💪', image: 'heroes/hercules.png', ultimateName: 'Força da Floresta',
         ultimateDesc: 'TODOS os seus Campeões aliados em campo ganham +1 de Poder permanente a cada rodada (igual ao Filhote de Dragão). Até 3 usos por partida.',
         ultimateType: 'infinitePower' },
     { id: 'sinistrela', name: 'Sinistrela', emoji: '😨', image: 'heroes/sinistrela.png', ultimateName: 'Amedrontar',

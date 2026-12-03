@@ -71,16 +71,16 @@ export const SKIN_CATALOG = Object.freeze([
 ]);
 
 export const FRAME_CATALOG = Object.freeze([
-  Object.freeze({ id: "epica_1", name: "MOLDURA ÉPICA 1", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_2", name: "MOLDURA ÉPICA 2", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_3", name: "MOLDURA ÉPICA 3", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_4", name: "MOLDURA ÉPICA 4", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_5", name: "MOLDURA ÉPICA 5", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_6", name: "MOLDURA ÉPICA 6", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_7", name: "MOLDURA ÉPICA 7", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "epica_8", name: "MOLDURA ÉPICA 8", rarity: "epica", price_diamonds: 10 }),
-  Object.freeze({ id: "mitica_1", name: "MOLDURA MÍTICA 1", rarity: "mitica", price_diamonds: 15 }),
-  Object.freeze({ id: "mitica_2", name: "MOLDURA MÍTICA 2", rarity: "mitica", price_diamonds: 15 }),
+  Object.freeze({ id: "epica_1", name: "FORJA RELUZENTE", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_2", name: "CORAL", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_3", name: "PEDRA", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_4", name: "PRATA CELESTIAL", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_5", name: "FLORESTA", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_6", name: "TRIUNFANTE", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_7", name: "CRISTAL", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_8", name: "PLATINA", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "mitica_1", name: "LUNAR", rarity: "mitica", price_diamonds: 15 }),
+  Object.freeze({ id: "mitica_2", name: "DOS CAMPEÕES", rarity: "mitica", price_diamonds: 15 }),
 ]);
 
 /** Oferta pública de uma skin (contrato 1.51.113). */
