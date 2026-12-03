@@ -67,7 +67,7 @@ export const SKIN_CATALOG = Object.freeze([
   Object.freeze({ id: "euravia_arquimago", name: "EURÁVIA ARQUIMAGO", hero_id: "euravia", price_diamonds: 20 }),
   Object.freeze({ id: "jovem_euravia", name: "JOVEM EURÁVIA", hero_id: "euravia", price_diamonds: 20 }),
   Object.freeze({ id: "florisbella_bombeira", name: "FLORISBELLA BOMBEIRA", hero_id: "linguarudo", price_diamonds: 20 }),
-  Object.freeze({ id: "florisbela_amiga_dos_dragoes", name: "FLORISBELA AMIGA DOS DRAGÕES", hero_id: "linguarudo", price_diamonds: 20 }),
+  Object.freeze({ id: "florisbella_amiga_dos_dragoes", name: "FLORISBELLA AMIGA DOS DRAGÕES", hero_id: "linguarudo", price_diamonds: 20 }),
 ]);
 
 export const FRAME_CATALOG = Object.freeze([
@@ -107,7 +107,7 @@ export function frameOffer(frame) {
 
 /** Oferta pública de um cosmético pelo id (skin ou moldura) — null se não existe. */
 export function cosmeticOfferById(id) {
-  const skin = SKIN_CATALOG.find((s) => s.id === id);
+  const skin = skinById(id);
   if (skin) return skinOffer(skin);
   const frame = FRAME_CATALOG.find((f) => f.id === id);
   if (frame) return frameOffer(frame);
@@ -115,18 +115,30 @@ export function cosmeticOfferById(id) {
 }
 
 export function skinById(id) {
-  return SKIN_CATALOG.find((s) => s.id === id) || null;
+  return SKIN_CATALOG.find((s) => s.id === normalizeSkinId(id)) || null;
 }
 
 export function frameById(id) {
   return FRAME_CATALOG.find((f) => f.id === id) || null;
 }
 
+/** Id antigo com erro de digitação (1.51.117): "florisbela" com um L.
+ * O catálogo certo é "florisbella" (dois Ls, igual ao cliente e ao
+ * arquivo de arte). Referências guardadas com o id antigo (posse,
+ * equipagem, ofertas do mercado) continuam valendo. */
+export const SKIN_ID_ALIASES = Object.freeze({
+  florisbela_amiga_dos_dragoes: "florisbella_amiga_dos_dragoes",
+});
+
+function normalizeSkinId(id) {
+  return SKIN_ID_ALIASES[id] || id;
+}
+
 /** Normaliza o id de uma oferta guardada (objeto {id} ou string legada). */
 function offerId(o) {
   if (!o) return null;
-  if (typeof o === "string") return o;
-  if (typeof o === "object" && typeof o.id === "string") return o.id;
+  if (typeof o === "string") return normalizeSkinId(o);
+  if (typeof o === "object" && typeof o.id === "string") return normalizeSkinId(o.id);
   return null;
 }
 
@@ -139,40 +151,67 @@ function rollFromCatalog(catalog, owned, exclude, count, rng) {
 }
 
 /**
+ * Sorteia até `count` itens de um catálogo, fora de `owned` e de
+ * `exclude` (1.51.117): primeiro itens NOVOS (fora do `exclude`),
+ * depois itens distintos que sobraram, e por fim REPETE os
+ * disponíveis em ciclo até encher `count` — o mercado nunca deixa
+ * slot vazio havendo item para comprar. Só devolve null quando NÃO
+ * HÁ item disponível (categoria toda possuída).
+ */
+function fillWithRepeats(catalog, owned, exclude, count, rng) {
+  const ownedSet = new Set(owned || []);
+  const avail = shuffled(catalog.filter((c) => !ownedSet.has(c.id)), rng);
+  if (avail.length === 0) return Array(count).fill(null);
+  const ex = new Set((exclude || []).filter(Boolean));
+  const out = [];
+  for (const c of avail) {
+    if (out.length >= count) break;
+    if (!ex.has(c.id)) out.push(c);
+  }
+  for (const c of avail) {
+    if (out.length >= count) break;
+    if (!out.includes(c)) out.push(c);
+  }
+  let i = 0;
+  while (out.length < count) {
+    out.push(avail[i % avail.length]);
+    i++;
+  }
+  return out;
+}
+
+/**
  * Sorteia as ofertas de cosméticos de um ciclo: 4 skins + 2 molduras,
  * só o que o jogador NÃO possui. As 2 molduras são ALEATÓRIAS entre as
  * 10 (não 1 épica + 1 mítica). `exclude` = ofertas a evitar (ciclo
  * anterior no giro, ofertas atuais no refresh) — aceita objetos de
- * oferta ou ids. Slots sem candidato ficam null (jogador quase com
- * tudo). Ordem estável: skins 0–3, molduras 4–5.
+ * oferta ou ids. (1.51.117) RODÍZIO: quando uma categoria esgota, os
+ * slots dela são preenchidos com itens da outra categoria (repetindo
+ * os disponíveis); null só quando NÃO HÁ mais nenhum cosmético para
+ * comprar. Ordem estável: skins 0–3, molduras 4–5.
  */
 export function rollCosmetics(ownedSkins, ownedFrames, exclude, rng = Math.random) {
   const exIds = (exclude || []).map(offerId).filter(Boolean);
   const exSkins = exIds.filter((id) => SKIN_CATALOG.some((s) => s.id === id));
   const exFrames = exIds.filter((id) => FRAME_CATALOG.some((f) => f.id === id));
-  let skins = rollFromCatalog(SKIN_CATALOG, ownedSkins, exSkins, COSMETICS_SKINS_PER_CYCLE, rng);
-  if (skins.length < COSMETICS_SKINS_PER_CYCLE) {
-    // Segunda passada sem excluir (mesmo padrão do giro de cartas):
-    // se o monte de não-possuídas não der 4 novas, completa com o
-    // que houver (nunca oferece o que já possui).
-    const more = rollFromCatalog(
-      SKIN_CATALOG, ownedSkins,
-      skins.map((s) => s.id), COSMETICS_SKINS_PER_CYCLE - skins.length, rng,
-    );
-    skins = skins.concat(more);
+  const skins = fillWithRepeats(SKIN_CATALOG, ownedSkins, exSkins, COSMETICS_SKINS_PER_CYCLE, rng);
+  const frames = fillWithRepeats(FRAME_CATALOG, ownedFrames, exFrames, COSMETICS_FRAMES_PER_CYCLE, rng);
+  const offers = skins.map((s) => (s ? skinOffer(s) : null));
+  for (const f of frames) offers.push(f ? frameOffer(f) : null);
+  // Categoria esgotada: os slots null dela viram itens da outra
+  // categoria (rodízio — nunca slot vazio havendo item para comprar).
+  for (let i = 0; i < COSMETICS_SKINS_PER_CYCLE; i++) {
+    if (offers[i] == null) {
+      const [f] = fillWithRepeats(FRAME_CATALOG, ownedFrames, offers.map(offerId), 1, rng);
+      offers[i] = f ? frameOffer(f) : null;
+    }
   }
-  let frames = rollFromCatalog(FRAME_CATALOG, ownedFrames, exFrames, COSMETICS_FRAMES_PER_CYCLE, rng);
-  if (frames.length < COSMETICS_FRAMES_PER_CYCLE) {
-    const more = rollFromCatalog(
-      FRAME_CATALOG, ownedFrames,
-      frames.map((f) => f.id), COSMETICS_FRAMES_PER_CYCLE - frames.length, rng,
-    );
-    frames = frames.concat(more);
+  for (let i = COSMETICS_SKINS_PER_CYCLE; i < MARKET_SIZE; i++) {
+    if (offers[i] == null) {
+      const [s] = fillWithRepeats(SKIN_CATALOG, ownedSkins, offers.map(offerId), 1, rng);
+      offers[i] = s ? skinOffer(s) : null;
+    }
   }
-  const offers = skins.map(skinOffer);
-  while (offers.length < COSMETICS_SKINS_PER_CYCLE) offers.push(null);
-  for (const f of frames) offers.push(frameOffer(f));
-  while (offers.length < MARKET_SIZE) offers.push(null);
   return offers;
 }
 
@@ -243,12 +282,34 @@ export function starterDecks(ownedCards) {
   });
 }
 
-/** Sorteia até `count` cartas NÃO possuídas, fora de `exclude`. */
+/**
+ * Sorteia até `count` cartas NÃO possuídas, fora de `exclude`
+ * (1.51.117): primeiro cartas NOVAS (fora do `exclude`), depois as
+ * distintas que sobraram, e por fim REPETE as disponíveis em ciclo
+ * até encher `count` — com poucas cartas restantes o mercado faz
+ * rodízio em vez de deixar slot vazio. Só devolve menos que `count`
+ * quando NÃO HÁ carta para comprar (pool 0).
+ */
 export function rollCards(cardDefs, owned, exclude, count, rng = Math.random) {
   const ownedSet = new Set(owned || []);
+  const avail = shuffled(playablePool(cardDefs).filter((c) => !ownedSet.has(c.name)), rng);
+  if (avail.length === 0) return [];
   const ex = new Set((exclude || []).filter(Boolean));
-  const candidates = playablePool(cardDefs).filter((c) => !ownedSet.has(c.name) && !ex.has(c.name));
-  return shuffled(candidates, rng).slice(0, count).map((c) => c.name);
+  const out = [];
+  for (const c of avail) {
+    if (out.length >= count) break;
+    if (!ex.has(c.name)) out.push(c.name);
+  }
+  for (const c of avail) {
+    if (out.length >= count) break;
+    if (!out.includes(c.name)) out.push(c.name);
+  }
+  let i = 0;
+  while (out.length < count) {
+    out.push(avail[i % avail.length].name);
+    i++;
+  }
+  return out;
 }
 
 function padSlots(names) {
@@ -295,8 +356,21 @@ export function ensureCosmeticsOffers(offers, ownedSkins, ownedFrames, rng = Mat
       const pool = isSkinSlot ? SKIN_CATALOG : FRAME_CATALOG;
       const owned = isSkinSlot ? ownedSkinSet : ownedFrameSet;
       const exclude = out.map(offerId);
-      const [cand] = rollFromCatalog(pool, [...owned], exclude, 1, rng);
-      if (cand) { out[i] = isSkinSlot ? skinOffer(cand) : frameOffer(cand); changed = true; }
+      // (1.51.117) RODÍZIO: sem item distinto, repete um disponível
+      // do mesmo tipo; com o tipo esgotado, usa o outro tipo.
+      const [cand] = fillWithRepeats(pool, [...owned], exclude, 1, rng);
+      if (cand) {
+        out[i] = isSkinSlot ? skinOffer(cand) : frameOffer(cand);
+        changed = true;
+        continue;
+      }
+      const crossPool = isSkinSlot ? FRAME_CATALOG : SKIN_CATALOG;
+      const crossOwned = isSkinSlot ? ownedFrameSet : ownedSkinSet;
+      const [cross] = fillWithRepeats(crossPool, [...crossOwned], out.map(offerId), 1, rng);
+      if (cross) {
+        out[i] = isSkinSlot ? frameOffer(cross) : skinOffer(cross);
+        changed = true;
+      }
     }
   }
   return { offers: out, changed };
@@ -409,9 +483,15 @@ export function buyCard(state, name, cardDefs, rng = Math.random) {
   if ((state.coins | 0) < CARD_PRICE) return { ok: false, error: "NOT_ENOUGH_COINS" };
   const ownedCards = [...(state.ownedCards || []), name];
   const cards = market.cards.slice();
-  cards[idx] = null;
-  const [replacement] = rollCards(cardDefs, ownedCards, cards, 1, rng);
-  cards[idx] = replacement || null;
+  // (1.51.117) RODÍZIO: a carta pode aparecer em mais de um slot —
+  // todas as cópias dela saem do mercado ao comprar (nunca oferece
+  // carta possuída) e cada uma ganha reposição.
+  for (let i = 0; i < cards.length; i++) {
+    if (cards[i] !== name) continue;
+    cards[i] = null;
+    const [replacement] = rollCards(cardDefs, ownedCards, cards, 1, rng);
+    cards[i] = replacement || null;
+  }
   const cycleStart = Number.isFinite(market.cycleStart)
     ? market.cycleStart
     : cycleStartFor(Number.isFinite(market.dailyAt) ? market.dailyAt : Date.now());
@@ -466,13 +546,31 @@ export function buyCosmetic(state, type, id, rng = Math.random) {
   if (type === "skin") ownedSkins.push(id);
   else ownedFrames.push(id);
   const nextOffers = offers.slice();
-  nextOffers[idx] = null;
   const pool = type === "skin" ? SKIN_CATALOG : FRAME_CATALOG;
   const owned = type === "skin" ? ownedSkins : ownedFrames;
-  const [replacement] = rollFromCatalog(pool, owned, nextOffers.map(offerId), 1, rng);
-  nextOffers[idx] = replacement
-    ? (type === "skin" ? skinOffer(replacement) : frameOffer(replacement))
-    : null;
+  // (1.51.117) RODÍZIO: sem item distinto do mesmo tipo, repete um
+  // disponível; com o tipo esgotado, repõe com o outro tipo.
+  const replaceSlot = (arr, i) => {
+    const [replacement] = fillWithRepeats(pool, owned, arr.map(offerId), 1, rng);
+    if (replacement) {
+      arr[i] = type === "skin" ? skinOffer(replacement) : frameOffer(replacement);
+      return;
+    }
+    const crossPool = type === "skin" ? FRAME_CATALOG : SKIN_CATALOG;
+    const crossOwned = type === "skin" ? ownedFrames : ownedSkins;
+    const [cross] = fillWithRepeats(crossPool, crossOwned, arr.map(offerId), 1, rng);
+    arr[i] = cross
+      ? (type === "skin" ? frameOffer(cross) : skinOffer(cross))
+      : null;
+  };
+  // O item pode aparecer em mais de um slot — todas as cópias dele
+  // saem ao comprar (nunca oferece item possuído) e cada uma ganha
+  // reposição.
+  for (let i = 0; i < nextOffers.length; i++) {
+    if (offerId(nextOffers[i]) !== id) continue;
+    nextOffers[i] = null;
+    replaceSlot(nextOffers, i);
+  }
   const cycleStart = Number.isFinite(market.cycleStart)
     ? market.cycleStart
     : cycleStartFor(Number.isFinite(market.dailyAt) ? market.dailyAt : Date.now());

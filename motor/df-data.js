@@ -243,7 +243,7 @@ const cardDefs = [
     { name: "CANCELAR ULTIMATE", power: 0, category: "talent", subcategory: "reaction", abilityType: "talent",
         abilityName: "Cancelar Ultimate (Reação)",
         abilityDesc: "Cancele a Ultimate de um Herói.",
-        onDestroy: null, onEnter: null, talentEffect: "cancelarUltimate", composedFace: true },
+        onDestroy: null, onEnter: null, talentEffect: "cancelarUltimate", hidden: true, composedFace: true },
     { name: "EXAUSTÃO", power: 0, category: "talent", subcategory: "reaction", abilityType: "talent",
         abilityName: "Exaustão (Reação)",
         abilityDesc: "Cancele a Habilidade instantânea de um Campeão.",
