@@ -2543,7 +2543,7 @@ export function applyPlannerAction(state, seat, act, opts = {}) {
     if (!res?.ok) return fail();
     cur = res.state;
     events = [...(res.events || [])];
-    // Reutilização (Tristana) re-dispara a instantânea do aliado como um
+    // Reutilização (Shinobi) re-dispara a instantânea do aliado como um
     // ON_ENTER_PENDING — o GDScript resolve na hora dentro de
     // use_ultimate; sem isto o efeito ficava pendente e nunca aplicava,
     // no feixe e no jogo real.

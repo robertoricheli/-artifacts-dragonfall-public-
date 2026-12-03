@@ -61,7 +61,7 @@ const heroDefs = [
     { id: 'diablos', name: 'Diablos', emoji: '😈', image: 'heroes/diablos.png', ultimateName: 'Incinerar',
         ultimateDesc: 'Escolha um Campeão adversário. Ele fica Em Chamas por 4 rodadas, perdendo 1 ponto de Poder por rodada (igual à Habilidade Incendiar). Até 3 usos.',
         ultimateType: 'incinerate' },
-    { id: 'tristana', name: 'Tristana', emoji: '🔁', image: 'heroes/tristana.png', ultimateName: 'Reutilização',
+    { id: 'tristana', name: 'Shinobi', emoji: '🔁', image: 'heroes/tristana.png', ultimateName: 'Reutilização',
         ultimateDesc: 'Escolha um Campeão aliado com Habilidade Instantânea. Ele usa a Habilidade Instantânea de novo, como se tivesse acabado de entrar em campo. Até 3 usos.',
         ultimateType: 'reuseInstant' }
 ];
