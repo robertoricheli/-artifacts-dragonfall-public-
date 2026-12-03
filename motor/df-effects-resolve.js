@@ -873,7 +873,7 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
                 });
                 break;
             }
-            events.push({ type: "BOLA_DE_FOGO", casterIdx, targetP: tp, targetI: ti, visual: "bola_de_fogo", powerCancelled: resolution.skipPower === true });
+            events.push({ type: "BOLA_DE_FOGO", casterIdx, fieldIdx, targetP: tp, targetI: ti, visual: "bola_de_fogo", powerCancelled: resolution.skipPower === true });
             if (t.currentPower <= 0 && bolaBefore > 0)
                 destroyAtField(state, tp, ti, events, "bolaDeFogo", casterIdx);
             break;
