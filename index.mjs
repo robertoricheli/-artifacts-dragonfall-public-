@@ -20,6 +20,7 @@ import {
   disconnectSocket,
   deleteRoom,
   roomPublicView,
+  equippedSkinForSeat,
   levelFromXp,
   seatForSocket,
   canHostStart,
@@ -586,6 +587,10 @@ function startMatchForRoom(room, io) {
     firstPlayer,
     deckSeed,
     deckCardNames: room.deckCardNames || null,
+    // (1.51.114) skin equipada de cada jogador — a mesma regra do
+    // encontro (skin do herói escolhido; sem skin, null). Viaja no
+    // gameState para os dois assentos (projectStateForSeat repassa).
+    equippedSkins: [equippedSkinForSeat(room, 0), equippedSkinForSeat(room, 1)],
   });
   room.gameState = gameState;
   room.lastSnapshot = { state: gameState, full: true };

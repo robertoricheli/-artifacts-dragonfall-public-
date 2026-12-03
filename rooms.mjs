@@ -297,7 +297,7 @@ export function levelFromXp(xp) {
  * do avatar (room.playerAvatars) — é o que a tela de encontro mostra
  * antes da escolha. Sem mapa ou sem skin para o herói, null.
  */
-function equippedSkinForSeat(room, seat) {
+export function equippedSkinForSeat(room, seat) {
   const map = (room.playerEquippedSkins || [null, null])[seat];
   if (!map || typeof map !== "object" || Array.isArray(map)) return null;
   const hero = (room.heroes || [null, null])[seat] || (room.playerAvatars || [null, null])[seat];

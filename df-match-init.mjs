@@ -94,13 +94,21 @@ function buildDecks(state, cardDefs, deckSeed, deckCardNames) {
 }
 
 /**
- * @param {{ heroIds: string[], winPoints?: number, firstPlayer?: number, deckSeed?: number, deckCardNames?: (string[]|null)[] }} opts
+ * @param {{ heroIds: string[], winPoints?: number, firstPlayer?: number, deckSeed?: number, deckCardNames?: (string[]|null)[], equippedSkins?: (string|null)[] }} opts
  */
 export function createInitialMatchState(opts) {
   const { DfData } = bootDragonfallEngine();
   const heroIds = opts.heroIds || [];
   const winPoints = opts.winPoints ?? 15;
   const firstPlayer = opts.firstPlayer ?? 0;
+  // (1.51.114) skin equipada por assento (id da skin ou null): vem de
+  // startMatchForRoom (a mesma regra do encontro — skin do herói
+  // escolhido). Só string não vazia vale; o resto vira null.
+  const equippedSkins = Array.isArray(opts.equippedSkins) ? opts.equippedSkins : [];
+  const equippedSkinFor = (i) => {
+    const s = equippedSkins[i];
+    return typeof s === "string" && s ? s : null;
+  };
 
   const state = {
     started: true,
@@ -120,6 +128,8 @@ export function createInitialMatchState(opts) {
       isAI: false,
       heroId: heroIds[i] || null,
       heroDef: hero ? cloneCard(hero) : null,
+      // (1.51.114) skin equipada do herói deste jogador (ou null).
+      equippedSkin: equippedSkinFor(i),
       vp: 0,
       actions: 3,
       hand: [],
