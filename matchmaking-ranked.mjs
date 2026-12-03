@@ -8,7 +8,7 @@ import { isPairExcluded, exclusionKeyForPlayer } from "./df-pair-exclusion.mjs";
 // nunca se forma — mesma checagem síncrona por cache do df-friends.mjs.
 import { isBlockedSync, isReportedSync } from "./df-friends.mjs";
 
-/** @type {{ socketId: string, playerId: string, mmr: number, joinedAt: number, avatarHeroId: string | null, level: number, avatarFrame: string | null, country: string | null }[]} */
+/** @type {{ socketId: string, playerId: string, mmr: number, joinedAt: number, avatarHeroId: string | null, level: number, avatarFrame: string | null, country: string | null, equippedSkin: object, equippedFrame: string | null }[]} */
 const queue = [];
 
 export function removeFromRankedQueue(socketId) {
@@ -36,6 +36,7 @@ export function addToRankedQueue(socketId, playerId, profile = null) {
   // (1.51.75) avatar e nível do perfil, capturados no join_ranked_queue.
   // (1.51.80) moldura do avatar: mesmo caminho, para a Partida Encontrada.
   // (F9, 1.51.103 item 3) país: mesmo caminho, para a bandeirinha.
+  // (1.51.113) skins/molduras equipadas: mesmo caminho, para o oponente.
   queue.push({
     socketId,
     playerId: String(playerId),
@@ -45,6 +46,8 @@ export function addToRankedQueue(socketId, playerId, profile = null) {
     level: profile?.level || 0,
     avatarFrame: profile?.avatarFrame || null,
     country: profile?.country || null,
+    equippedSkin: profile?.equippedSkin && typeof profile.equippedSkin === "object" ? { ...profile.equippedSkin } : {},
+    equippedFrame: profile?.equippedFrame || null,
   });
   queue.sort((a, b) => a.joinedAt - b.joinedAt);
   return { ok: true, mmr, position: queue.length };

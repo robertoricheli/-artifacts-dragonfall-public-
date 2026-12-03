@@ -750,6 +750,9 @@ function pairRankedSockets(io, entry0, entry1) {
   room.playerAvatars = [entry0.avatarHeroId || null, entry1.avatarHeroId || null];
   room.playerLevels = [entry0.level || 0, entry1.level || 0];
   room.playerFrames = [entry0.avatarFrame || null, entry1.avatarFrame || null];
+  // (1.51.113) skins/molduras equipadas, para o oponente (roomPublicView).
+  room.playerEquippedSkins = [entry0.equippedSkin || {}, entry1.equippedSkin || {}];
+  room.playerEquippedFrames = [entry0.equippedFrame || null, entry1.equippedFrame || null];
   // (F9, 1.51.103 item 3) país, para a bandeirinha na Partida Encontrada.
   room.playerCountries = [entry0.country || null, entry1.country || null];
   room.winPoints = 15;
@@ -930,6 +933,9 @@ async function createFriendRoom(fromId, toId) {
   room.playerAvatars = [p0.avatarHeroId || null, p1.avatarHeroId || null];
   room.playerLevels = [levelFromXp(p0.xpTotal || 0), levelFromXp(p1.xpTotal || 0)];
   room.playerFrames = [p0.avatarFrame || null, p1.avatarFrame || null];
+  // (1.51.113) skins/molduras equipadas, para o oponente (roomPublicView).
+  room.playerEquippedSkins = [p0.equippedSkin || {}, p1.equippedSkin || {}];
+  room.playerEquippedFrames = [p0.equippedFrame || null, p1.equippedFrame || null];
   // (F9, 1.51.103 item 3) país, para a bandeirinha na Partida Encontrada.
   room.playerCountries = [p0.country || null, p1.country || null];
   touchLastSeen(room, 0);
@@ -1044,6 +1050,9 @@ function pairQueueSockets(io) {
     room.playerAvatars = [e0.avatarHeroId || null, e1.avatarHeroId || null];
     room.playerLevels = [e0.level || 0, e1.level || 0];
     room.playerFrames = [e0.avatarFrame || null, e1.avatarFrame || null];
+    // (1.51.113) skins/molduras equipadas, para o oponente (roomPublicView).
+    room.playerEquippedSkins = [e0.equippedSkin || {}, e1.equippedSkin || {}];
+    room.playerEquippedFrames = [e0.equippedFrame || null, e1.equippedFrame || null];
     // (F9, 1.51.103 item 3) país, para a bandeirinha na Partida Encontrada.
     room.playerCountries = [e0.country || null, e1.country || null];
     ensureSeatTokens(room);
@@ -1868,6 +1877,9 @@ io.on("connection", (socket) => {
             avatarHeroId: account.avatarHeroId || null,
             level: levelFromXp(account.xpTotal || 0),
             avatarFrame: account.avatarFrame || null,
+            // (1.51.113) skins/molduras equipadas, para o oponente.
+            equippedSkin: account.equippedSkin || {},
+            equippedFrame: account.equippedFrame || null,
             // (F9, 1.51.103 item 3) país, para a bandeirinha na tela
             // de Partida Encontrada (roomPublicView).
             country: account.country || null,
@@ -1945,6 +1957,9 @@ io.on("connection", (socket) => {
             avatarHeroId: account.avatarHeroId || null,
             level: levelFromXp(account.xpTotal || 0),
             avatarFrame: account.avatarFrame || null,
+            // (1.51.113) skins/molduras equipadas, para o oponente.
+            equippedSkin: account.equippedSkin || {},
+            equippedFrame: account.equippedFrame || null,
             // (F9, 1.51.103 item 3) país, para a bandeirinha na tela
             // de Partida Encontrada (roomPublicView).
             country: account.country || null,

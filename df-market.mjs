@@ -1,6 +1,14 @@
 /**
  * Dragonfall — coleção de cartas, Moedas e Mercado (lógica pura, rng injetável).
  * Autoridade: o servidor. O cliente só exibe o que estas funções devolvem.
+ *
+ * (1.51.113) o mercado passa a ter ABAS — cartas | cosmeticos | herois |
+ * outros — com o MESMO ciclo global de 20 min (:00/:20/:40 UTC) e
+ * contadores de refresh SEPARADOS por aba (escada 1/2/4 moedas, máx. 3
+ * por ciclo por aba). A aba cartas mantém o formato antigo no topo do
+ * objeto (`cards`/`refreshesUsed`) para leituras antigas não quebrarem;
+ * `market.tabs` guarda o estado por aba. Heróis e Outros não têm nada
+ * para sortear: ofertas sempre vazias (o refresh nelas é no-op gratuito).
  */
 
 export const MARKET_SIZE = 6;
@@ -10,6 +18,8 @@ export const MARKET_ROTATION_MS = 20 * 60 * 1000;
 /** Escada de atualização manual dentro de um ciclo: 1ª=1, 2ª=2, 3ª=4 (teto 4). */
 export const REFRESH_COSTS = [1, 2, 4];
 export const MAX_REFRESHES = 3;
+/** Abas do mercado (1.51.113). */
+export const MARKET_TABS = Object.freeze(["cartas", "cosmeticos", "herois", "outros"]);
 
 /** Início do ciclo global (:00/:20/:40 UTC) que contém `now`. */
 export function cycleStartFor(now = Date.now()) {
@@ -23,6 +33,148 @@ export function refreshCostFor(used) {
 }
 export const DECK_SLOTS = 24;
 export const DECK_COUNT = 5;
+
+/* ================= Cosméticos (1.51.113) =================
+ * Catálogo idêntico ao do cliente (scripts/cosmetics_db.gd).
+ * id = nome completo minúsculo sem acento, `_` no lugar de espaço.
+ * `name` = nome de exibição (conferido com os arquivos de arte).
+ * `hero_id` = id CANÔNICO do herói no motor (heroDefs): Frosty é
+ * `iceWitch`, Bastion é `ironGuard`, Florisbella é `linguarudo` —
+ * NÃO os apelidos "frosty"/"bastion"/"florisbella". A frente de
+ * fechamento precisa reconciliar isto com o cosmetics_db.gd do
+ * cliente; o servidor normaliza os apelidos na equipagem (df-auth).
+ * Preços: skin 20 diamantes; moldura épica 10; moldura mítica 15. */
+export const SKIN_PRICE_DIAMONDS = 20;
+export const FRAME_PRICE_EPIC_DIAMONDS = 10;
+export const FRAME_PRICE_MYTHIC_DIAMONDS = 15;
+/** Ofertas de cosméticos por ciclo: 4 skins + 2 molduras. */
+export const COSMETICS_SKINS_PER_CYCLE = 4;
+export const COSMETICS_FRAMES_PER_CYCLE = 2;
+
+export const SKIN_CATALOG = Object.freeze([
+  Object.freeze({ id: "quimera_dos_mares", name: "QUIMERA DOS MARES", hero_id: "quimera", price_diamonds: 20 }),
+  Object.freeze({ id: "quimera_celestial", name: "QUIMERA CELESTIAL", hero_id: "quimera", price_diamonds: 20 }),
+  Object.freeze({ id: "jekiro_robo", name: "JEKIRO ROBÔ", hero_id: "jekiro", price_diamonds: 20 }),
+  Object.freeze({ id: "jekiro_cosmico", name: "JEKIRO CÓSMICO", hero_id: "jekiro", price_diamonds: 20 }),
+  Object.freeze({ id: "bastion_ursinho_fofinho", name: "BASTION URSINHO FOFINHO", hero_id: "ironGuard", price_diamonds: 20 }),
+  Object.freeze({ id: "bastion_cavaleiro_neon", name: "BASTION CAVALEIRO NEON", hero_id: "ironGuard", price_diamonds: 20 }),
+  Object.freeze({ id: "diablos_astro_do_rock", name: "DIABLOS ASTRO DO ROCK", hero_id: "diablos", price_diamonds: 20 }),
+  Object.freeze({ id: "diablos_bad_ass", name: "DIABLOS BAD ASS", hero_id: "diablos", price_diamonds: 20 }),
+  Object.freeze({ id: "estrelar_natalina", name: "ESTRELAR NATALINA", hero_id: "estrelar", price_diamonds: 20 }),
+  Object.freeze({ id: "estrelar_princesa_encantada", name: "ESTRELAR PRINCESA ENCANTADA", hero_id: "estrelar", price_diamonds: 20 }),
+  Object.freeze({ id: "frosty_dragao_de_gelo", name: "FROSTY DRAGÃO DE GELO", hero_id: "iceWitch", price_diamonds: 20 }),
+  Object.freeze({ id: "frosty_boneco_de_neve", name: "FROSTY BONECO DE NEVE", hero_id: "iceWitch", price_diamonds: 20 }),
+  Object.freeze({ id: "euravia_arquimago", name: "EURÁVIA ARQUIMAGO", hero_id: "euravia", price_diamonds: 20 }),
+  Object.freeze({ id: "jovem_euravia", name: "JOVEM EURÁVIA", hero_id: "euravia", price_diamonds: 20 }),
+  Object.freeze({ id: "florisbella_bombeira", name: "FLORISBELLA BOMBEIRA", hero_id: "linguarudo", price_diamonds: 20 }),
+  Object.freeze({ id: "florisbela_amiga_dos_dragoes", name: "FLORISBELA AMIGA DOS DRAGÕES", hero_id: "linguarudo", price_diamonds: 20 }),
+]);
+
+export const FRAME_CATALOG = Object.freeze([
+  Object.freeze({ id: "epica_1", name: "MOLDURA ÉPICA 1", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_2", name: "MOLDURA ÉPICA 2", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_3", name: "MOLDURA ÉPICA 3", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_4", name: "MOLDURA ÉPICA 4", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_5", name: "MOLDURA ÉPICA 5", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_6", name: "MOLDURA ÉPICA 6", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_7", name: "MOLDURA ÉPICA 7", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "epica_8", name: "MOLDURA ÉPICA 8", rarity: "epica", price_diamonds: 10 }),
+  Object.freeze({ id: "mitica_1", name: "MOLDURA MÍTICA 1", rarity: "mitica", price_diamonds: 15 }),
+  Object.freeze({ id: "mitica_2", name: "MOLDURA MÍTICA 2", rarity: "mitica", price_diamonds: 15 }),
+]);
+
+/** Oferta pública de uma skin (contrato 1.51.113). */
+export function skinOffer(skin) {
+  return {
+    type: "skin",
+    id: skin.id,
+    name: skin.name,
+    hero_id: skin.hero_id,
+    price_diamonds: skin.price_diamonds,
+  };
+}
+
+/** Oferta pública de uma moldura (contrato 1.51.113). */
+export function frameOffer(frame) {
+  return {
+    type: "frame",
+    id: frame.id,
+    name: frame.name,
+    rarity: frame.rarity,
+    price_diamonds: frame.price_diamonds,
+  };
+}
+
+/** Oferta pública de um cosmético pelo id (skin ou moldura) — null se não existe. */
+export function cosmeticOfferById(id) {
+  const skin = SKIN_CATALOG.find((s) => s.id === id);
+  if (skin) return skinOffer(skin);
+  const frame = FRAME_CATALOG.find((f) => f.id === id);
+  if (frame) return frameOffer(frame);
+  return null;
+}
+
+export function skinById(id) {
+  return SKIN_CATALOG.find((s) => s.id === id) || null;
+}
+
+export function frameById(id) {
+  return FRAME_CATALOG.find((f) => f.id === id) || null;
+}
+
+/** Normaliza o id de uma oferta guardada (objeto {id} ou string legada). */
+function offerId(o) {
+  if (!o) return null;
+  if (typeof o === "string") return o;
+  if (typeof o === "object" && typeof o.id === "string") return o.id;
+  return null;
+}
+
+/** Sorteia até `count` itens de um catálogo, fora de `owned` e de `exclude`. */
+function rollFromCatalog(catalog, owned, exclude, count, rng) {
+  const ownedSet = new Set(owned || []);
+  const ex = new Set((exclude || []).filter(Boolean));
+  const candidates = catalog.filter((c) => !ownedSet.has(c.id) && !ex.has(c.id));
+  return shuffled(candidates, rng).slice(0, count);
+}
+
+/**
+ * Sorteia as ofertas de cosméticos de um ciclo: 4 skins + 2 molduras,
+ * só o que o jogador NÃO possui. As 2 molduras são ALEATÓRIAS entre as
+ * 10 (não 1 épica + 1 mítica). `exclude` = ofertas a evitar (ciclo
+ * anterior no giro, ofertas atuais no refresh) — aceita objetos de
+ * oferta ou ids. Slots sem candidato ficam null (jogador quase com
+ * tudo). Ordem estável: skins 0–3, molduras 4–5.
+ */
+export function rollCosmetics(ownedSkins, ownedFrames, exclude, rng = Math.random) {
+  const exIds = (exclude || []).map(offerId).filter(Boolean);
+  const exSkins = exIds.filter((id) => SKIN_CATALOG.some((s) => s.id === id));
+  const exFrames = exIds.filter((id) => FRAME_CATALOG.some((f) => f.id === id));
+  let skins = rollFromCatalog(SKIN_CATALOG, ownedSkins, exSkins, COSMETICS_SKINS_PER_CYCLE, rng);
+  if (skins.length < COSMETICS_SKINS_PER_CYCLE) {
+    // Segunda passada sem excluir (mesmo padrão do giro de cartas):
+    // se o monte de não-possuídas não der 4 novas, completa com o
+    // que houver (nunca oferece o que já possui).
+    const more = rollFromCatalog(
+      SKIN_CATALOG, ownedSkins,
+      skins.map((s) => s.id), COSMETICS_SKINS_PER_CYCLE - skins.length, rng,
+    );
+    skins = skins.concat(more);
+  }
+  let frames = rollFromCatalog(FRAME_CATALOG, ownedFrames, exFrames, COSMETICS_FRAMES_PER_CYCLE, rng);
+  if (frames.length < COSMETICS_FRAMES_PER_CYCLE) {
+    const more = rollFromCatalog(
+      FRAME_CATALOG, ownedFrames,
+      frames.map((f) => f.id), COSMETICS_FRAMES_PER_CYCLE - frames.length, rng,
+    );
+    frames = frames.concat(more);
+  }
+  const offers = skins.map(skinOffer);
+  while (offers.length < COSMETICS_SKINS_PER_CYCLE) offers.push(null);
+  for (const f of frames) offers.push(frameOffer(f));
+  while (offers.length < MARKET_SIZE) offers.push(null);
+  return offers;
+}
 
 /** Cartas iniciais: 7 Campeões Poder 1, 7 Campeões Poder 2, 5 Talentos, 1 Reação. */
 export const STARTER_SHAPE = { champ1: 7, champ2: 7, talent: 5, reaction: 1 };
@@ -105,16 +257,63 @@ function padSlots(names) {
   return cards;
 }
 
+/** Estado vazio de uma aba sem sorteio (heróis / outros). */
+function emptyTabState() {
+  return { offers: [], refreshesUsed: 0 };
+}
+
+function tabsOf(market) {
+  return market && typeof market.tabs === "object" && market.tabs !== null ? market.tabs : {};
+}
+
+/**
+ * Garante ofertas de cosméticos válidas dentro do ciclo: remove o que o
+ * jogador já possui ou o que não existe no catálogo (repondo o slot com
+ * o mesmo tipo) e completa slots vazios. Devolve { offers, changed }.
+ */
+export function ensureCosmeticsOffers(offers, ownedSkins, ownedFrames, rng = Math.random) {
+  const ownedSkinSet = new Set(ownedSkins || []);
+  const ownedFrameSet = new Set(ownedFrames || []);
+  let changed = false;
+  const out = Array.from({ length: MARKET_SIZE }, (_, i) => {
+    const raw = Array.isArray(offers) ? offers[i] : null;
+    const id = offerId(raw);
+    if (!id) return null;
+    const isSkinSlot = i < COSMETICS_SKINS_PER_CYCLE;
+    if (isSkinSlot) {
+      const s = skinById(id);
+      if (!s || ownedSkinSet.has(id)) { changed = true; return null; }
+      return skinOffer(s);
+    }
+    const f = frameById(id);
+    if (!f || ownedFrameSet.has(id)) { changed = true; return null; }
+    return frameOffer(f);
+  });
+  for (let i = 0; i < MARKET_SIZE; i++) {
+    if (out[i] == null) {
+      const isSkinSlot = i < COSMETICS_SKINS_PER_CYCLE;
+      const pool = isSkinSlot ? SKIN_CATALOG : FRAME_CATALOG;
+      const owned = isSkinSlot ? ownedSkinSet : ownedFrameSet;
+      const exclude = out.map(offerId);
+      const [cand] = rollFromCatalog(pool, [...owned], exclude, 1, rng);
+      if (cand) { out[i] = isSkinSlot ? skinOffer(cand) : frameOffer(cand); changed = true; }
+    }
+  }
+  return { offers: out, changed };
+}
+
 /**
  * Garante mercado válido: rotação no ciclo global de 20 min (:00/:20/:40 UTC,
  * grátis) e remove cartas já possuídas ou inexistentes (repondo o slot).
- * O mercado é { cards, cycleStart, refreshesUsed } — `dailyAt` é mantido
+ * O mercado é { cards, cycleStart, refreshesUsed, tabs } — `dailyAt` é mantido
  * espelhando `cycleStart` só por compatibilidade com leituras antigas.
  * Mercado legado (só `dailyAt`, sem `cycleStart`): o ciclo dele é o ciclo
  * que contém o `dailyAt`; se for um ciclo passado, sorteia de novo.
- * Devolve { market, changed }.
+ * A virada de ciclo sorteia TODAS as abas juntas (cartas + cosméticos);
+ * heróis/outros ficam vazios. `cosmetics` = { ownedSkins, ownedFrames }
+ * (aceita o próprio player). Devolve { market, changed }.
  */
-export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Math.random) {
+export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Math.random, cosmetics = {}) {
   const valid = new Set(playablePool(cardDefs).map((c) => c.name));
   const ownedSet = new Set(owned || []);
   const cycleStart = cycleStartFor(now);
@@ -123,6 +322,8 @@ export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Ma
     : (market && Number.isFinite(market.dailyAt) ? cycleStartFor(market.dailyAt) : null);
   const fresh = !market || !Array.isArray(market.cards) || storedCycle == null
     || storedCycle !== cycleStart;
+  const ownedSkins = cosmetics?.ownedSkins || [];
+  const ownedFrames = cosmetics?.ownedFrames || [];
   if (fresh) {
     // (1.51.111 F-A) a virada de ciclo traz cartas NOVAS: o sorteio
     // exclui as ofertas do ciclo anterior. Se o monte de cartas que
@@ -133,13 +334,25 @@ export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Ma
     if (cards.length < MARKET_SIZE) {
       cards = cards.concat(rollCards(cardDefs, owned, cards, MARKET_SIZE - cards.length, rng));
     }
+    cards = padSlots(cards);
+    // Cosméticos: mesmo padrão — o giro exclui as ofertas do ciclo
+    // anterior (nunca oferece o que já possui).
+    const prevOffers = Array.isArray(tabsOf(market).cosmeticos?.offers)
+      ? tabsOf(market).cosmeticos.offers : [];
+    const offers = rollCosmetics(ownedSkins, ownedFrames, prevOffers, rng);
     return {
       changed: true,
       market: {
-        cards: padSlots(cards),
+        cards,
         cycleStart,
         dailyAt: cycleStart,
         refreshesUsed: 0,
+        tabs: {
+          cartas: { cards, refreshesUsed: 0 },
+          cosmeticos: { offers, refreshesUsed: 0 },
+          herois: emptyTabState(),
+          outros: emptyTabState(),
+        },
       },
     };
   }
@@ -153,7 +366,38 @@ export function ensureMarket(market, cardDefs, owned, now = Date.now(), rng = Ma
       if (n) { cards[i] = n; changed = true; }
     }
   }
-  return { changed, market: { cards, cycleStart, dailyAt: cycleStart, refreshesUsed } };
+  // Abas: cartas espelha o topo (legado); cosméticos são validados e
+  // repostos; heróis/outros ficam vazios. Mercado legado (sem `tabs`)
+  // sorteia os cosméticos do ciclo atual na primeira leitura.
+  const tabs = tabsOf(market);
+  const cartasTab = tabs.cartas && Array.isArray(tabs.cartas.cards)
+    ? { cards, refreshesUsed: Math.max(0, Number(tabs.cartas.refreshesUsed) | 0) }
+    : { cards, refreshesUsed };
+  if (!tabs.cartas || !Array.isArray(tabs.cartas.cards)) changed = true;
+  let cosmeticosTab = tabs.cosmeticos && Array.isArray(tabs.cosmeticos.offers)
+    ? {
+      offers: tabs.cosmeticos.offers,
+      refreshesUsed: Math.max(0, Number(tabs.cosmeticos.refreshesUsed) | 0),
+    }
+    : { offers: rollCosmetics(ownedSkins, ownedFrames, [], rng), refreshesUsed: 0 };
+  if (!tabs.cosmeticos || !Array.isArray(tabs.cosmeticos.offers)) changed = true;
+  const ensured = ensureCosmeticsOffers(cosmeticosTab.offers, ownedSkins, ownedFrames, rng);
+  if (ensured.changed) { cosmeticosTab = { ...cosmeticosTab, offers: ensured.offers }; changed = true; }
+  return {
+    changed,
+    market: {
+      cards,
+      cycleStart,
+      dailyAt: cycleStart,
+      refreshesUsed,
+      tabs: {
+        cartas: cartasTab,
+        cosmeticos: cosmeticosTab,
+        herois: emptyTabState(),
+        outros: emptyTabState(),
+      },
+    },
+  };
 }
 
 /** Compra: exige carta no mercado e Moedas >= preço. Repõe o slot na hora. */
@@ -171,6 +415,7 @@ export function buyCard(state, name, cardDefs, rng = Math.random) {
   const cycleStart = Number.isFinite(market.cycleStart)
     ? market.cycleStart
     : cycleStartFor(Number.isFinite(market.dailyAt) ? market.dailyAt : Date.now());
+  const tabs = tabsOf(market);
   return {
     ok: true,
     slot: idx,
@@ -181,36 +426,186 @@ export function buyCard(state, name, cardDefs, rng = Math.random) {
       cycleStart,
       dailyAt: cycleStart,
       refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0),
+      tabs: {
+        cartas: { cards, refreshesUsed: Math.max(0, Number(tabs.cartas?.refreshesUsed ?? market.refreshesUsed) | 0) },
+        cosmeticos: tabs.cosmeticos || { offers: [], refreshesUsed: 0 },
+        herois: tabs.herois || emptyTabState(),
+        outros: tabs.outros || emptyTabState(),
+      },
     },
   };
 }
 
 /**
- * Atualizar mercado (manual): escada 1ª=1, 2ª=2, 3ª=4 moedas, no máximo
- * 3 por ciclo; a 4ª tentativa no mesmo ciclo é recusada (MAX_REFRESHES).
- * Se o ciclo virou desde o último mercado, o ciclo novo começa zerado
- * (o ensureMarket do authMarket já teria sorteado, mas aqui também vale).
- * Troca as 6 cartas, excluindo possuídas.
+ * Compra de cosmético (1.51.113): exige a oferta no mercado da aba
+ * cosméticos e Diamantes >= preço. Debita DIAMANTES (não moedas) e
+ * repõe o slot na hora com outro item do MESMO tipo. Sem diamantes
+ * suficientes, recusa SEM debitar (NOT_ENOUGH_DIAMONDS).
+ * `state` = { market, ownedSkins, ownedFrames, diamonds }.
+ * Devolve { ok, slot, type, diamonds, ownedSkins, ownedFrames, market }.
  */
-export function refreshMarket(state, cardDefs, now = Date.now(), rng = Math.random) {
+export function buyCosmetic(state, type, id, rng = Math.random) {
+  const market = state?.market;
+  const offers = Array.isArray(tabsOf(market).cosmeticos?.offers)
+    ? tabsOf(market).cosmeticos.offers
+    : [];
+  const idx = offers.findIndex((o) => offerId(o) === id);
+  if (!id || idx < 0) return { ok: false, error: "NOT_IN_MARKET" };
+  const offer = offers[idx];
+  const offerType = offer?.type || (skinById(id) ? "skin" : frameById(id) ? "frame" : null);
+  if (type !== "skin" && type !== "frame") return { ok: false, error: "BAD_TYPE" };
+  if (offerType && offerType !== type) return { ok: false, error: "BAD_TYPE" };
+  const catalogEntry = type === "skin" ? skinById(id) : frameById(id);
+  if (!catalogEntry) return { ok: false, error: "NOT_IN_MARKET" };
+  const ownedSkins = [...(state.ownedSkins || [])];
+  const ownedFrames = [...(state.ownedFrames || [])];
+  if (type === "skin" && ownedSkins.includes(id)) return { ok: false, error: "ALREADY_OWNED" };
+  if (type === "frame" && ownedFrames.includes(id)) return { ok: false, error: "ALREADY_OWNED" };
+  const price = catalogEntry.price_diamonds;
+  if ((state.diamonds | 0) < price) return { ok: false, error: "NOT_ENOUGH_DIAMONDS" };
+  if (type === "skin") ownedSkins.push(id);
+  else ownedFrames.push(id);
+  const nextOffers = offers.slice();
+  nextOffers[idx] = null;
+  const pool = type === "skin" ? SKIN_CATALOG : FRAME_CATALOG;
+  const owned = type === "skin" ? ownedSkins : ownedFrames;
+  const [replacement] = rollFromCatalog(pool, owned, nextOffers.map(offerId), 1, rng);
+  nextOffers[idx] = replacement
+    ? (type === "skin" ? skinOffer(replacement) : frameOffer(replacement))
+    : null;
+  const cycleStart = Number.isFinite(market.cycleStart)
+    ? market.cycleStart
+    : cycleStartFor(Number.isFinite(market.dailyAt) ? market.dailyAt : Date.now());
+  const tabs = tabsOf(market);
+  const cards = Array.isArray(market.cards) ? market.cards : [];
+  return {
+    ok: true,
+    slot: idx,
+    type,
+    // Moedas não mudam na compra de cosmético (só diamantes).
+    coins: Math.max(0, state.coins | 0),
+    diamonds: (state.diamonds | 0) - price,
+    ownedSkins,
+    ownedFrames,
+    market: {
+      cards,
+      cycleStart,
+      dailyAt: cycleStart,
+      refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0),
+      tabs: {
+        cartas: tabs.cartas || { cards, refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0) },
+        cosmeticos: {
+          offers: nextOffers,
+          refreshesUsed: Math.max(0, Number(tabs.cosmeticos?.refreshesUsed) | 0),
+        },
+        herois: tabs.herois || emptyTabState(),
+        outros: tabs.outros || emptyTabState(),
+      },
+    },
+  };
+}
+
+/**
+ * Atualizar mercado (manual) de UMA aba (1.51.113): escada 1ª=1, 2ª=2,
+ * 3ª=4 moedas, no máximo 3 por ciclo POR ABA; a 4ª tentativa no mesmo
+ * ciclo é recusada (MAX_REFRESHES). Se o ciclo virou desde o último
+ * mercado, o ciclo novo começa zerado (o ensureMarket do authMarket já
+ * teria sorteado, mas aqui também vale). Troca as ofertas da aba,
+ * excluindo possuídas (cartas) / possuídos (cosméticos).
+ * Abas vazias (herois/outros): nada para sortear — devolve ok com as
+ * ofertas vazias, SEM cobrar e SEM gastar refresh (no-op).
+ * Devolve { ok, coins, market } ou { ok:false, error }.
+ */
+export function refreshTabMarket(state, tab, cardDefs, now = Date.now(), rng = Math.random) {
+  const t = MARKET_TABS.includes(tab) ? tab : "cartas";
   const cycleStart = cycleStartFor(now);
-  const stored = state.market || {};
+  const market = state.market || {};
+  const tabs = tabsOf(market);
+  if (t === "herois" || t === "outros") {
+    return {
+      ok: true,
+      empty: true,
+      tab: t,
+      coins: Math.max(0, state.coins | 0),
+      market: {
+        cards: Array.isArray(market.cards) ? market.cards : [],
+        cycleStart: Number.isFinite(market.cycleStart) ? market.cycleStart : cycleStart,
+        dailyAt: Number.isFinite(market.dailyAt) ? market.dailyAt : cycleStart,
+        refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0),
+        tabs: {
+          cartas: tabs.cartas || { cards: [], refreshesUsed: 0 },
+          cosmeticos: tabs.cosmeticos || { offers: [], refreshesUsed: 0 },
+          herois: emptyTabState(),
+          outros: emptyTabState(),
+        },
+      },
+    };
+  }
+  const stored = t === "cartas"
+    ? { cycleStart: market.cycleStart, dailyAt: market.dailyAt, refreshesUsed: market.refreshesUsed }
+    : tabs[t] || {};
   const storedCycle = Number.isFinite(stored.cycleStart)
     ? stored.cycleStart
-    : (Number.isFinite(stored.dailyAt) ? cycleStartFor(stored.dailyAt) : null);
+    : (Number.isFinite(stored.dailyAt) ? cycleStartFor(stored.dailyAt)
+      : (Number.isFinite(market.cycleStart) ? market.cycleStart : null));
   const used = storedCycle === cycleStart ? Math.max(0, Number(stored.refreshesUsed) | 0) : 0;
   if (used >= MAX_REFRESHES) return { ok: false, error: "MAX_REFRESHES" };
   const cost = refreshCostFor(used);
   if ((state.coins | 0) < cost) return { ok: false, error: "NOT_ENOUGH_COINS" };
-  const current = state.market?.cards || [];
-  let names = rollCards(cardDefs, state.ownedCards, current, MARKET_SIZE, rng);
-  if (names.length < MARKET_SIZE) {
-    const more = rollCards(cardDefs, state.ownedCards, names, MARKET_SIZE - names.length, rng);
-    names = names.concat(more);
+  const cards = Array.isArray(market.cards) ? market.cards : [];
+  if (t === "cartas") {
+    const current = market.cards || [];
+    let names = rollCards(cardDefs, state.ownedCards, current, MARKET_SIZE, rng);
+    if (names.length < MARKET_SIZE) {
+      const more = rollCards(cardDefs, state.ownedCards, names, MARKET_SIZE - names.length, rng);
+      names = names.concat(more);
+    }
+    names = padSlots(names);
+    return {
+      ok: true,
+      tab: t,
+      coins: (state.coins | 0) - cost,
+      market: {
+        cards: names,
+        cycleStart,
+        dailyAt: cycleStart,
+        refreshesUsed: used + 1,
+        tabs: {
+          cartas: { cards: names, refreshesUsed: used + 1 },
+          cosmeticos: tabs.cosmeticos || { offers: [], refreshesUsed: 0 },
+          herois: tabs.herois || emptyTabState(),
+          outros: tabs.outros || emptyTabState(),
+        },
+      },
+    };
   }
+  // Cosmeticos: re-sorteia 4 skins + 2 molduras, excluindo as atuais.
+  const currentOffers = Array.isArray(tabs.cosmeticos?.offers) ? tabs.cosmeticos.offers : [];
+  const offers = rollCosmetics(state.ownedSkins, state.ownedFrames, currentOffers, rng);
   return {
     ok: true,
+    tab: t,
     coins: (state.coins | 0) - cost,
-    market: { cards: padSlots(names), cycleStart, dailyAt: cycleStart, refreshesUsed: used + 1 },
+    market: {
+      cards,
+      cycleStart,
+      dailyAt: cycleStart,
+      refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0),
+      tabs: {
+        cartas: tabs.cartas || { cards, refreshesUsed: Math.max(0, Number(market.refreshesUsed) | 0) },
+        cosmeticos: { offers, refreshesUsed: used + 1 },
+        herois: tabs.herois || emptyTabState(),
+        outros: tabs.outros || emptyTabState(),
+      },
+    },
   };
+}
+
+/**
+ * Atualizar mercado (manual) — aba cartas (compat: mesma assinatura e
+ * mesmo retorno de antes da 1.51.113). Para outras abas, usar
+ * refreshTabMarket(state, tab, ...).
+ */
+export function refreshMarket(state, cardDefs, now = Date.now(), rng = Math.random) {
+  return refreshTabMarket(state, "cartas", cardDefs, now, rng);
 }

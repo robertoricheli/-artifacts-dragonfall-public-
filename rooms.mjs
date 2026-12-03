@@ -291,6 +291,21 @@ export function levelFromXp(xp) {
 }
 
 /**
+ * Skin equipada a exibir para um assento (1.51.113): o mapa
+ * `room.playerEquippedSkins[seat]` é { heroId: skinId } da conta. Se o
+ * herói já foi escolhido (room.heroes), vale a skin DELE; senão, a skin
+ * do avatar (room.playerAvatars) — é o que a tela de encontro mostra
+ * antes da escolha. Sem mapa ou sem skin para o herói, null.
+ */
+function equippedSkinForSeat(room, seat) {
+  const map = (room.playerEquippedSkins || [null, null])[seat];
+  if (!map || typeof map !== "object" || Array.isArray(map)) return null;
+  const hero = (room.heroes || [null, null])[seat] || (room.playerAvatars || [null, null])[seat];
+  if (!hero || typeof map[hero] !== "string" || !map[hero]) return null;
+  return map[hero];
+}
+
+/**
  * Vista pública. Em lobby não envia gameState (Fase 2 — payload leve).
  * Em playing, includeGameState=false para broadcasts de lobby-like.
  * Fog-of-war: mãos adversárias projetadas por seat.
@@ -347,6 +362,14 @@ export function roomPublicView(room, yourSeat = null, opts = {}) {
         avatarHeroId: (room.playerAvatars || [null, null])[0] || null,
         level: (room.playerLevels || [0, 0])[0] || 0,
         avatarFrame: (room.playerFrames || [null, null])[0] || null,
+        // (1.51.113) skin/moldura equipadas, para o oponente ver o
+        // avatar com a skin (encontro + partida): a skin é a do herói
+        // ESCOLHIDO quando já escolhido, senão a do avatar; a moldura
+        // é a equipada da conta. Sem skin/moldura, null / "" — o
+        // cliente usa a arte do herói / a borda de hoje ("" = moldura
+        // padrão, convenção do profile.gd).
+        equippedSkin: equippedSkinForSeat(room, 0),
+        equippedFrame: (room.playerEquippedFrames || [null, null])[0] || "",
         // (F9, 1.51.103 item 3) país, para a bandeirinha na tela de
         // Partida Encontrada; sem ele, null e o cliente esconde.
         country: (room.playerCountries || [null, null])[0] || null,
@@ -361,6 +384,9 @@ export function roomPublicView(room, yourSeat = null, opts = {}) {
         avatarHeroId: (room.playerAvatars || [null, null])[1] || null,
         level: (room.playerLevels || [0, 0])[1] || 0,
         avatarFrame: (room.playerFrames || [null, null])[1] || null,
+        // (1.51.113) skin/moldura equipadas (ver assento 0).
+        equippedSkin: equippedSkinForSeat(room, 1),
+        equippedFrame: (room.playerEquippedFrames || [null, null])[1] || "",
         country: (room.playerCountries || [null, null])[1] || null,
         ready: room.ready[1],
         isYou: yourSeat === 1,

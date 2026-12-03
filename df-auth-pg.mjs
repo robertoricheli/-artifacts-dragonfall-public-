@@ -64,6 +64,12 @@ ALTER TABLE df_players ADD COLUMN IF NOT EXISTS google_sub TEXT;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'email';
 -- (1.51.112) flag one-shot da migração de renomes (baralhos + coleção).
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS renames_151112 INT NOT NULL DEFAULT 0;
+-- Cosméticos (1.51.113): posse e equipagem. Contas antigas ficam NULL
+-- (ausente) até a primeira escrita; a leitura normaliza para []/{}/null.
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS owned_skins JSONB;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS owned_frames JSONB;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS equipped_skin JSONB;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS equipped_frame TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS df_players_google_sub_key ON df_players (google_sub);
 CREATE TABLE IF NOT EXISTS df_sessions (
   token TEXT PRIMARY KEY,
@@ -137,6 +143,10 @@ function rowToPlayer(row) {
     country: row.country ?? null,
     placementWins: row.placement_wins ?? 0,
     renames151112: Number(row.renames_151112 ?? 0),
+    ownedSkins: row.owned_skins ?? null,
+    ownedFrames: row.owned_frames ?? null,
+    equippedSkin: row.equipped_skin ?? null,
+    equippedFrame: row.equipped_frame ?? null,
     profileRevision: Number(row.profile_revision ?? 0),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
@@ -185,6 +195,10 @@ function playerToRow(p) {
     p.placementWins ?? 0,
     p.country ?? null,
     Number(p.renames151112 ?? 0),
+    p.ownedSkins != null ? JSON.stringify(p.ownedSkins) : null,
+    p.ownedFrames != null ? JSON.stringify(p.ownedFrames) : null,
+    p.equippedSkin != null ? JSON.stringify(p.equippedSkin) : null,
+    p.equippedFrame ?? null,
   ];
 }
 
@@ -232,8 +246,9 @@ export async function pgInsertPlayer(player) {
        redeemed_codes, dev_unlock_all, language, ach_stats, ach_claimed, ach_showcase,
        avatar_color, avatar_frame, battle_bg,
        diamonds, profile_bg, rank_tier, rank_level, rank_best_tier, rank_best_level,
-       placement_done, placement_wins, country, renames_151112)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40)`,
+       placement_done, placement_wins, country, renames_151112,
+       owned_skins, owned_frames, equipped_skin, equipped_frame)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb,$42::jsonb,$43::jsonb,$44)`,
     vals,
   );
   return pgGetPlayerById(player.id);
@@ -274,6 +289,8 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         diamonds = $30, profile_bg = $31, rank_tier = $32, rank_level = $33,
         rank_best_tier = $34, rank_best_level = $35, placement_done = $36,
         placement_wins = $37, country = $38, renames_151112 = $39,
+        owned_skins = $40::jsonb, owned_frames = $41::jsonb,
+        equipped_skin = $42::jsonb, equipped_frame = $43,
         updated_at = NOW()
        WHERE id = $1`,
       [
@@ -316,6 +333,10 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         player.placementWins ?? 0,
         player.country ?? null,
         Number(player.renames151112 ?? 0),
+        player.ownedSkins != null ? JSON.stringify(player.ownedSkins) : null,
+        player.ownedFrames != null ? JSON.stringify(player.ownedFrames) : null,
+        player.equippedSkin != null ? JSON.stringify(player.equippedSkin) : null,
+        player.equippedFrame ?? null,
       ],
     );
     await client.query("COMMIT");

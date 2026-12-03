@@ -49,7 +49,11 @@ import {
   starterDecks,
   ensureMarket,
   buyCard,
-  refreshMarket,
+  buyCosmetic,
+  refreshTabMarket,
+  skinById,
+  frameById,
+  MARKET_TABS,
   rewardFor,
   playablePool,
   CARD_PRICE,
@@ -156,6 +160,7 @@ function ensureRenames151112(player) {
 function ensureCollection(player) {
   let changed = ensureJourneyState(player);
   if (ensureRenames151112(player)) changed = true;
+  if (ensureCosmeticsState(player)) changed = true;
   if (!Array.isArray(player.ownedCards) || !player.ownedCards.length) {
     const owned = rollStarter(getCardDefs());
     player.ownedCards = owned;
@@ -691,10 +696,21 @@ function playerPublic(p) {
     avatarFrame: normAvatarFrame(p.avatarFrame) || null,
     battleBg: p.battleBg || null,
     diamonds: Math.max(0, p.diamonds | 0),
-    // (1.51.109) fundo do perfil: só o TEMPLO DE AZGADIA ("2").
+    // (1.51.109) fundo do perfil: TEMPLO DE AZGADIA ("2") por padrão;
+    // (1.51.113) CELESTIA ("6") e O FUNDO DO MAR 2 ("7") também valem.
     // Conta sem o campo (todas as antigas — o campo é novo no
     // servidor) lê "2": fallback no servidor, sem migração.
-    profileBg: p.profileBg ?? "2",
+    profileBg: normProfileBg(p.profileBg) ?? "2",
+    // Cosméticos (1.51.113): posse e equipagem. Contas antigas leem
+    // vazio até a primeira compra/equipagem.
+    ownedSkins: Array.isArray(p.ownedSkins) ? p.ownedSkins : [],
+    ownedFrames: Array.isArray(p.ownedFrames) ? p.ownedFrames : [],
+    equippedSkin: p.equippedSkin && typeof p.equippedSkin === "object" && !Array.isArray(p.equippedSkin)
+      ? p.equippedSkin
+      : {},
+    // (1.51.113, frente A §5) "" = moldura padrão (convenção do
+    // cliente, profile.gd); nunca null para fora.
+    equippedFrame: typeof p.equippedFrame === "string" ? p.equippedFrame : "",
     language: LANGUAGE_IDS.has(p.language) ? p.language : null,
     country: typeof p.country === "string" && COUNTRY_ALPHA3.has(p.country.toUpperCase()) ? p.country.toUpperCase() : null,
     customDecks: Array.isArray(p.customDecks) ? p.customDecks : null,
@@ -758,14 +774,155 @@ function normCustomField(v) {
 
 /** Fundo do perfil (1.51.109): SÓ o TEMPLO DE AZGADIA fica no jogo
  *  (índice canônico "2", o mesmo de antes — o cliente e o cfg guardam
- *  o índice). Qualquer índice que chegue ("0".."5" de cliente antigo
- *  ou valor guardado) vira "2"; valor não-numérico é IGNORADO (null),
- *  como normCustomField — nunca 400 aqui. */
+ *  o índice). (1.51.113) CELESTIA ("6") e O FUNDO DO MAR 2 ("7")
+ *  entram como fundos gratuitos: os índices 6/7 seguem a ordem de
+ *  PROFILE_BG_NAMES do cliente (EDEN 0 … FUNDO DO MAR 5, CELESTIA 6,
+ *  O FUNDO DO MAR 2 7); os NOMES também são aceitos (defesa, caso a
+ *  frente do cliente numere diferente). Qualquer outro índice vira
+ *  "2"; valor não-numérico e desconhecido é IGNORADO (null), como
+ *  normCustomField — nunca 400 aqui. Aceita número ou string. */
+const PROFILE_BG_IDS = new Set(["2", "6", "7"]);
+const PROFILE_BG_NAMES = new Map([
+  ["CELESTIA", "6"],
+  ["O FUNDO DO MAR 2", "7"],
+]);
 function normProfileBg(v) {
+  if (typeof v === "number" && Number.isFinite(v)) v = String(Math.trunc(v));
   if (typeof v !== "string") return null;
   const s = v.trim();
-  if (!s || !/^-?\d+$/.test(s)) return null;
+  if (!s) return null;
+  const named = PROFILE_BG_NAMES.get(s.toUpperCase());
+  if (named) return named;
+  if (!/^-?\d+$/.test(s)) return null;
+  if (PROFILE_BG_IDS.has(s)) return s;
   return "2";
+}
+
+/**
+ * Cosméticos (1.51.113): ids REAIS de herói (CardDB.HEROES, frente A
+ * D1) — quimera, jekiro, ironGuard (Bastion), diablos, estrelar,
+ * iceWitch (Frosty), euravia, linguarudo (Florisbella). Os ids
+ * "bastion" / "frosty" / "florisbella" NÃO existem no código do
+ * cliente: qualquer outro valor é descartado, nunca guardado nem
+ * emitido. O mapa equipado só tem chaves desta lista.
+ */
+const REAL_HERO_IDS = Object.freeze(new Set([
+  "quimera", "jekiro", "ironGuard", "diablos",
+  "estrelar", "iceWitch", "euravia", "linguarudo",
+]));
+function canonicalHeroId(hid) {
+  if (typeof hid !== "string") return null;
+  const s = hid.trim();
+  if (!s) return null;
+  return REAL_HERO_IDS.has(s) ? s : null;
+}
+
+/** Só ids válidos do catálogo, sem repetição, na ordem recebida. */
+function normOwnedCosmetics(v, byId) {
+  if (!Array.isArray(v)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of v) {
+    if (typeof item !== "string") continue;
+    const id = item.trim();
+    if (!id || seen.has(id) || !byId(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Mapa equipado { heroId: skinId } vindo do cliente: só entra o que
+ * existe no catálogo, é do herói da chave (id canônico) e o jogador
+ * POSSUI. Chave inválida, skin de outro herói e skin não possuída são
+ * descartadas em silêncio (mesmo padrão dos campos de customização).
+ * Usado para validar o mapa inteiro guardado (ensureCosmeticsState).
+ */
+function normEquippedSkin(v, ownedSkins) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const owned = new Set(Array.isArray(ownedSkins) ? ownedSkins : []);
+  const out = {};
+  for (const [rawHero, rawSkin] of Object.entries(v)) {
+    const hero = canonicalHeroId(rawHero);
+    if (!hero || typeof rawSkin !== "string") continue;
+    const skinId = rawSkin.trim();
+    const skin = skinById(skinId);
+    if (!skin || skin.hero_id !== hero || !owned.has(skinId)) continue;
+    out[hero] = skinId;
+  }
+  return out;
+}
+
+/**
+ * Equipagem no PATCH: MERGE por herói sobre o mapa guardado (não
+ * substituição do mapa inteiro) — o cliente equipa UM herói por vez e
+ * um PATCH parcial nunca pode apagar a skin dos outros heróis. Entrada
+ * null/"" para um herói DESEQUIPA aquele herói; o resto segue as mesmas
+ * regras do normEquippedSkin. Devolve o mapa resultante.
+ */
+function mergeEquippedSkin(current, incoming, ownedSkins) {
+  const next = current && typeof current === "object" && !Array.isArray(current) ? { ...current } : {};
+  if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return next;
+  const owned = new Set(Array.isArray(ownedSkins) ? ownedSkins : []);
+  for (const [rawHero, rawSkin] of Object.entries(incoming)) {
+    const hero = canonicalHeroId(rawHero);
+    if (!hero) continue;
+    if (rawSkin === null || (typeof rawSkin === "string" && rawSkin.trim() === "")) {
+      delete next[hero];
+      continue;
+    }
+    if (typeof rawSkin !== "string") continue;
+    const skinId = rawSkin.trim();
+    const skin = skinById(skinId);
+    if (!skin || skin.hero_id !== hero || !owned.has(skinId)) continue;
+    next[hero] = skinId;
+  }
+  return next;
+}
+
+/** Moldura equipada no PATCH: { apply, value }. "" desequipa (null);
+ *  id possuído equipa; qualquer outra coisa é ignorada (apply false). */
+function normEquippedFramePatch(v, ownedFrames) {
+  if (typeof v !== "string") return { apply: false, value: null };
+  const s = v.trim();
+  if (s === "") return { apply: true, value: null };
+  if (Array.isArray(ownedFrames) && ownedFrames.includes(s) && frameById(s)) {
+    return { apply: true, value: s };
+  }
+  return { apply: false, value: null };
+}
+
+/**
+ * Estado de cosméticos de uma conta carregada: garante os campos
+ * (contas antigas não os têm), descarta ids fora do catálogo e
+ * desequipa o que não é mais possuído. Idempotente; devolve true se
+ * mudou (precisa persistir).
+ */
+function ensureCosmeticsState(player) {
+  if (!player) return false;
+  let changed = false;
+  const skins = normOwnedCosmetics(player.ownedSkins, skinById);
+  if (JSON.stringify(skins) !== JSON.stringify(player.ownedSkins || null)) { player.ownedSkins = skins; changed = true; }
+  if (!Array.isArray(player.ownedSkins)) { player.ownedSkins = skins; changed = true; }
+  const frames = normOwnedCosmetics(player.ownedFrames, frameById);
+  if (JSON.stringify(frames) !== JSON.stringify(player.ownedFrames || null)) { player.ownedFrames = frames; changed = true; }
+  if (!Array.isArray(player.ownedFrames)) { player.ownedFrames = frames; changed = true; }
+  if (player.equippedSkin == null || typeof player.equippedSkin !== "object" || Array.isArray(player.equippedSkin)) {
+    player.equippedSkin = {};
+    changed = true;
+  } else {
+    const eq = normEquippedSkin(player.equippedSkin, player.ownedSkins);
+    if (JSON.stringify(eq) !== JSON.stringify(player.equippedSkin)) { player.equippedSkin = eq; changed = true; }
+  }
+  if (player.equippedFrame != null && typeof player.equippedFrame !== "string") {
+    player.equippedFrame = null;
+    changed = true;
+  } else if (typeof player.equippedFrame === "string" && player.equippedFrame !== "" && !player.ownedFrames.includes(player.equippedFrame)) {
+    player.equippedFrame = null;
+    changed = true;
+  }
+  return changed;
 }
 
 /** Moldura do avatar (1.51.109): a moldura 1 saiu do jogo — quem
@@ -885,6 +1042,11 @@ async function authRegister(req, body) {
     battleBg: null,
     diamonds: 0,
     profileBg: "2",
+    // Cosméticos (1.51.113): conta nova não possui nada.
+    ownedSkins: [],
+    ownedFrames: [],
+    equippedSkin: {},
+    equippedFrame: null,
     language: null,
     customDecks: null,
     xpTotal: 0,
@@ -1062,6 +1224,11 @@ async function authGoogle(req, body) {
     battleBg: null,
     diamonds: 0,
     profileBg: "2",
+    // Cosméticos (1.51.113): conta nova não possui nada.
+    ownedSkins: [],
+    ownedFrames: [],
+    equippedSkin: {},
+    equippedFrame: null,
     language: null,
     customDecks: null,
     xpTotal: 0,
@@ -1379,10 +1546,28 @@ async function authProfile(req, body) {
   }
 
   // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2") —
-  // qualquer índice que chegue vira "2" (normProfileBg).
+  // qualquer índice que chegue vira "2" (normProfileBg). (1.51.113)
+  // CELESTIA ("6") e O FUNDO DO MAR 2 ("7") também valem.
   if (body.profileBg != null) {
     const v = normProfileBg(body.profileBg);
     if (v != null) player.profileBg = v;
+  }
+
+  // Cosméticos (1.51.113): equipar skin/moldura — SÓ o que possui.
+  // A equipagem de skin faz MERGE por herói (mergeEquippedSkin): um
+  // PATCH parcial nunca apaga a skin dos outros heróis; null/"" para
+  // um herói desequipa aquele herói. Moldura: id possuído equipa, ""
+  // desequipa, resto é ignorado.
+  // A posse (ownedSkins/ownedFrames) NUNCA vem do cliente: só a
+  // compra no mercado a concede (authMarketBuy).
+  if (body.equippedSkin != null) {
+    if (body.equippedSkin && typeof body.equippedSkin === "object" && !Array.isArray(body.equippedSkin)) {
+      player.equippedSkin = mergeEquippedSkin(player.equippedSkin, body.equippedSkin, player.ownedSkins);
+    }
+  }
+  if (body.equippedFrame != null) {
+    const ef = normEquippedFramePatch(body.equippedFrame, player.ownedFrames);
+    if (ef.apply) player.equippedFrame = ef.value;
   }
 
   if (body.language != null) {
@@ -1663,28 +1848,64 @@ function marketPayload(player, extra = {}) {
   // continua no payload, espelhando o início do ciclo, para leituras
   // antigas não quebrarem. `nextRotationAt` passa a ser o próximo
   // ciclo (mesmo valor de `nextCycleAt`).
+  // (1.51.113) `market.tabs` traz as 4 abas com ofertas e contadores
+  // próprios; o topo continua sendo a aba cartas (compat).
   const now = Date.now();
   const cycleStart = Number.isFinite(m.cycleStart)
     ? m.cycleStart
     : Math.floor((m.dailyAt || now) / MARKET_ROTATION_MS) * MARKET_ROTATION_MS;
+  const nextCycleAt = cycleStart + MARKET_ROTATION_MS;
   const refreshesUsed = Math.max(0, Number(m.refreshesUsed) | 0);
   // Escada de atualização manual no ciclo: 1ª=1, 2ª=2, 3ª=4 moedas
   // (espelha REFRESH_COSTS de df-market.mjs; o teto é 4 e o limite é 3).
   const refreshLadder = [1, 2, 4];
+  const cards = Array.isArray(m.cards) ? m.cards : [];
+  const tabs = m.tabs && typeof m.tabs === "object" ? m.tabs : {};
+  // (1.51.113, frente A §5) usos por aba — o cliente lê
+  // `market.refreshesByTab`; `market.cosmetics` é o espelho das
+  // ofertas de cosméticos (mesmo array de `tabs.cosmeticos.offers`).
+  const usedFor = (name) => (name === "cartas"
+    ? refreshesUsed
+    : Math.max(0, Number(tabs[name]?.refreshesUsed) | 0));
+  const tabInfo = (name, offers) => {
+    const used = usedFor(name);
+    return {
+      offers,
+      refreshesUsed: used,
+      refreshCost: refreshLadder[Math.min(used, refreshLadder.length - 1)],
+      maxRefreshes: 3,
+      nextCycleAt,
+    };
+  };
+  const cosmeticosOffers = Array.isArray(tabs.cosmeticos?.offers) ? tabs.cosmeticos.offers : [];
   return {
     ok: true,
     market: {
-      cards: Array.isArray(m.cards) ? m.cards : [],
+      cards,
       dailyAt: m.dailyAt,
-      nextRotationAt: cycleStart + MARKET_ROTATION_MS,
+      nextRotationAt: nextCycleAt,
       cycleStart,
-      nextCycleAt: cycleStart + MARKET_ROTATION_MS,
+      nextCycleAt,
       refreshesUsed,
+      cosmetics: cosmeticosOffers,
+      refreshesByTab: {
+        cartas: usedFor("cartas"),
+        cosmeticos: usedFor("cosmeticos"),
+        herois: usedFor("herois"),
+        outros: usedFor("outros"),
+      },
+      tabs: {
+        cartas: { ...tabInfo("cartas", cards), cards },
+        cosmeticos: tabInfo("cosmeticos", cosmeticosOffers),
+        herois: tabInfo("herois", []),
+        outros: tabInfo("outros", []),
+      },
     },
     price: CARD_PRICE,
     refreshCost: refreshLadder[Math.min(refreshesUsed, refreshLadder.length - 1)],
     maxRefreshes: 3,
     coins: Math.max(0, player.coins | 0),
+    diamonds: Math.max(0, player.diamonds | 0),
     player: playerPublic(player),
     ...extra,
   };
@@ -1697,7 +1918,7 @@ async function marketPlayer(req) {
   const authed = await authFromHeader(req);
   if (!authed) return { error: { status: 401, data: { ok: false, error: "UNAUTHORIZED" } } };
   let player = await withCollection(authed);
-  const em = ensureMarket(player.market, getCardDefs(), player.ownedCards);
+  const em = ensureMarket(player.market, getCardDefs(), player.ownedCards, Date.now(), Math.random, player);
   if (em.changed) {
     player.market = em.market;
     const r = await persistPlayer(player, { expectedRevision: Number(player.profileRevision ?? 0) });
@@ -1714,28 +1935,47 @@ async function authMarket(req) {
 }
 
 async function saveMarketChange(player, res, extra) {
-  const spent = Math.max(0, player.coins | 0) - Math.max(0, res.coins | 0);
+  // res.coins ausente (compra de cosmético antiga) = moedas intactas:
+  // nunca zerar o saldo por falta do campo.
+  const spent = res.coins != null ? Math.max(0, player.coins | 0) - Math.max(0, res.coins | 0) : 0;
   if (spent > 0) player.achStats = addCoinsSpent(player.achStats, spent);
-  player.coins = res.coins;
+  if (res.coins != null) player.coins = res.coins;
   player.market = res.market;
   if (res.ownedCards) player.ownedCards = res.ownedCards;
+  // Compra de cosmético (1.51.113): diamantes + posse (só buyCosmetic
+  // devolve estes campos; refresh/compra de carta não os toca).
+  if (res.diamonds != null) player.diamonds = res.diamonds;
+  if (res.ownedSkins) player.ownedSkins = res.ownedSkins;
+  if (res.ownedFrames) player.ownedFrames = res.ownedFrames;
   const r = await persistPlayer(player, { expectedRevision: Number(player.profileRevision ?? 0) });
   if (!r.ok) return { status: 409, data: { ok: false, error: r.error || "SAVE_FAILED" } };
   return { status: 200, data: marketPayload(r.player, extra) };
 }
 
-async function authMarketRefresh(req) {
+async function authMarketRefresh(req, body) {
   const { player, error } = await marketPlayer(req);
   if (error) return error;
-  const res = refreshMarket(player, getCardDefs());
+  // (1.51.113) { tab: "cartas"|"cosmeticos"|"herois"|"outros" } — sem
+  // tab (cliente antigo, body {}) vale "cartas"; aba desconhecida
+  // também cai em "cartas" e a resposta traz a aba efetiva em `tab`.
+  const tab = typeof body?.tab === "string" && MARKET_TABS.includes(body.tab) ? body.tab : "cartas";
+  const res = refreshTabMarket(player, tab, getCardDefs());
   if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
-  return saveMarketChange(player, res);
+  return saveMarketChange(player, res, { tab: res.tab || tab });
 }
 
 async function authMarketBuy(req, body) {
   const { player, error } = await marketPlayer(req);
   if (error) return error;
-  const name = String(body?.card || "").trim();
+  // Cosmético (1.51.113): { type: "skin"|"frame", id } — debita
+  // diamantes. Carta (legado): { card: nome } — ou { type: "card", id }.
+  if (body?.type === "skin" || body?.type === "frame") {
+    const id = String(body?.id || "").trim();
+    const res = buyCosmetic(player, body.type, id);
+    if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
+    return saveMarketChange(player, res, { bought: id, type: body.type, slot: res.slot });
+  }
+  const name = String(body?.card ?? body?.id ?? "").trim();
   const res = buyCard(player, name, getCardDefs());
   if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
   return saveMarketChange(player, res, { bought: name, slot: res.slot });
@@ -1997,7 +2237,7 @@ export async function handleAuthHttp(req, res) {
   else if (req.method === "POST" && pathname === "/auth/match-xp") result = await authAwardMatchXp(fakeReq, body);
   else if (req.method === "POST" && pathname === "/auth/profile/import") result = await authProfileImport(fakeReq, body);
   else if (req.method === "POST" && pathname === "/auth/market") result = await authMarket(fakeReq);
-  else if (req.method === "POST" && pathname === "/auth/market/refresh") result = await authMarketRefresh(fakeReq);
+  else if (req.method === "POST" && pathname === "/auth/market/refresh") result = await authMarketRefresh(fakeReq, body);
   else if (req.method === "POST" && pathname === "/auth/market/buy") result = await authMarketBuy(fakeReq, body);
   else if (req.method === "POST" && pathname === "/auth/journey/claim") result = await authJourneyClaim(fakeReq, body);
   else if (req.method === "POST" && pathname === "/auth/redeem") result = await authRedeem(fakeReq, body);
@@ -2081,7 +2321,7 @@ export function registerAuthRoutes(app) {
   });
 
   app.post("/auth/market/refresh", async (req, res) => {
-    const r = await authMarketRefresh(req);
+    const r = await authMarketRefresh(req, req.body || {});
     res.status(r.status).json(r.data);
   });
 

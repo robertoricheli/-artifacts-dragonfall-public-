@@ -396,11 +396,11 @@ const cardDefs = [
     // 1 ponto de Poder (se chegar a 0, é destruído sem PV pro
     // adversário). Não dispara sob Silêncio.
     { name: "FURIOSA", power: 2, category: "champion", abilityType: "constant",
-        abilityName: "Vingança",
+        abilityName: "Contra-ataque",
         abilityDesc: "Após morrer, um Campeão aleatório do adversário, terá 1 ponto de Poder reduzido.",
         onDestroy: "vinganca", onEnter: null, composedFace: true },
     { name: "GRIZZLY", power: 1, category: "champion", abilityType: "constant",
-        abilityName: "Vingança",
+        abilityName: "Contra-ataque",
         abilityDesc: "Após morrer, um Campeão aleatório do adversário, terá 1 ponto de Poder reduzido.",
         onDestroy: "vinganca", onEnter: null, composedFace: true },
     // LEGADO (BARBALONGA / BEATRIX): onDestroy constante.
