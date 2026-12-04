@@ -18,19 +18,23 @@ export function getMaxUltimateUses(heroId) {
     // no offline; a tabela do servidor estava desatualizada (3).
     // (1.51.108 item 13) O Bastion SAIU da lista de 4: a PROTEÇÃO
     // agora tem 3 usos ("Até 3 usos." no ult_desc).
+    // (1.51.121 itens 17/18) Galick 4 usos (era 3); Sakura 5 usos (era 4).
+    const five = new Set([
+        "sakura",
+    ]);
     const four = new Set([
         "vaughan", "linguarudo", "pirate", "euravia",
         "thor", "iceWitch", "hercules", "diablos",
-        "caspian", "alexander",
-        // (1.51.120 Frente B) Sakura: 4 usos ("Até 4 usos.").
-        "sakura",
+        "caspian", "alexander", "galick",
     ]);
     const three = new Set([
         "princesaSlime", "ironGuard", "jekiro", "sangueDragao", "gancho",
         "paladino", "alquimista", "valmont", "tecnomago",
         "quimera", "sinistrela", "estrelar",
-        "tristana", "galick",
+        "tristana",
     ]);
+    if (five.has(heroId))
+        return 5;
     if (four.has(heroId))
         return 4;
     if (three.has(heroId))

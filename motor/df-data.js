@@ -71,10 +71,10 @@ const heroDefs = [
         ultimateDesc: 'TODOS os seus Campeões aliados em campo ganham o status MURALHA permanentemente (ganham +1 de Poder fora do seu turno). Até 4 usos por partida.',
         ultimateType: 'wallProtect' },
     { id: 'galick', name: 'Galick', emoji: '🌑', image: 'heroes/galick.png', ultimateName: 'Magia Negra',
-        ultimateDesc: 'Escolha 1 entre 2 magias sorteadas — Bolhas, Desacelerar, Podridão ou Pesadelo — e lance-a no adversário. Até 3 usos.',
+        ultimateDesc: 'Escolha 1 entre 2 magias sorteadas — Bolhas, Desacelerar, Podridão ou Pesadelo — e lance-a no adversário. Até 4 usos.',
         ultimateType: 'blackMagic' },
     { id: 'sakura', name: 'Sakura', emoji: '🌸', image: 'heroes/sakura.png', ultimateName: 'Criatura Mágica',
-        ultimateDesc: 'Invoca uma criatura mágica aleatória no seu campo como ação livre. Até 4 usos.',
+        ultimateDesc: 'Invoca uma criatura mágica aleatória no seu campo como ação livre. Até 5 usos.',
         ultimateType: 'summonMagicCreature' }
 ];
 const cardDefs = [
