@@ -2147,6 +2147,9 @@ function _candidateActions(state, pi) {
         // além da tabela — sem eles o feixe gastava a carta
         // só pelo corpo (ver `_instantExtraBlocked`).
         if (_instantExtraBlocked(state, pi, card, i)) continue;
+        // (1.51.121 item 8) debuff que um Transformar jogável apagaria
+        // no mesmo alvo — o Transformar sai primeiro.
+        if (transformBlocksDebuff(state, pi, oe)) continue;
         // (1.51.121 item 13) o placar não decide mais: só invoca se,
         // DEPOIS de invocar, ficar com MENOS campeões que o adversário.
         if (oe === "roletaRussa" && !((state.players[pi]?.field || []).length + 1 < (state.players[1 - pi]?.field || []).length)) continue;
