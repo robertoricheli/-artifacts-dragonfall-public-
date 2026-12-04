@@ -26,6 +26,7 @@ const PLAYER_KEYS = [
   "bolhasActive",
   "podridaoHits",
   "podridaoStacks",
+  "commandDiscount",
   "ultimateUses",
   "usedUltimateThisTurn",
   "hand",
