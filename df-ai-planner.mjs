@@ -36,6 +36,7 @@ import {
   listTalentPlays,
   pickUltimate,
   championSummonCost,
+  transformBlocksDebuff,
 } from "./df-ai-hard-brain.mjs";
 import { getEffectiveMaxUltimateUses } from "./motor/df-ultimate-resolve.js";
 
@@ -121,6 +122,14 @@ function noVpOnDestroy(c) {
   if (c.corruptedNoHonor || c.corrupted) return true;
   if (c.silenced) return false;
   return c.onDestroy === "noHonor" || c.abilityName === "Sem Honra";
+}
+// (1.51.121 item 12, F-AI1) SEM HONRA pela habilidade constante
+// (CAVALEIRO DA NOITE, REI CAVEIRA) — diferente de `corrupted`
+// (que só o Corromper marca). Não depende de silêncio nem de
+// corrompido: o natural JÁ tem o efeito, corromper nele é desperdício.
+// Espelho de GameState._sem_honra_natural (game_state.gd).
+function hasNaturalNoHonor(c) {
+  return !!c && (c.onDestroy === "noHonor" || c.abilityName === "Sem Honra");
 }
 function statusedSet(state) {
   if (state.aiStatusedUids instanceof Set) return state.aiStatusedUids;
@@ -560,14 +569,16 @@ function _freeAttackSameKill(state, pi, dec) {
   const foes = state.players[1 - pi]?.field || [];
   if (ai < 0 || ai >= mine.length || di < 0 || di >= foes.length) return false;
   const att = mine[ai];
-  if (!att || att.tapped || isApodrecida(att) || att.silenced) return false;
+  // (1.51.121 item 15) SILENCIADO PODE receber Investida — o
+  // atacante silenciado vale (revoga 1.51.96 item 13a).
+  if (!att || att.tapped || isApodrecida(att)) return false;
   if (powerOf(att) < 2) return false;
   if (constOf(att) === "investida") return false;
   if (frozenTurns(att) > 0 || hasCharm(att)) return false;
   // O motor dá o ataque livre ao aliado mais forte válido.
   let pick = null;
   for (const c of mine) {
-    if (!c || isApodrecida(c) || c.tapped || c.silenced) continue;
+    if (!c || isApodrecida(c) || c.tapped) continue;
     if (!pick || powerOf(c) > powerOf(pick)) pick = c;
   }
   if (!pick || String(pick.uid) !== String(att.uid)) return false;
@@ -1005,11 +1016,11 @@ function _hasHeir(mine) {
 }
 
 // Um vizinho que pode receber o +1 do Inspirar: não apodrecida (nunca
-// ganha Poder), não silenciado (não recebe Inspirar) e sem o Inspirar
-// quebrado (só uma nova fonte devolve).
+// ganha Poder) e sem o Inspirar quebrado (só uma nova fonte devolve).
+// (1.51.121 item 15, F-AI1) silenciado PODE receber Inspirar.
 function _hasInspirarNeighbor(mine) {
   for (const c of mine || []) {
-    if (isApodrecida(c) || c?.silenced || c?.inspirarBroken) continue;
+    if (isApodrecida(c) || c?.inspirarBroken) continue;
     return true;
   }
   return false;
@@ -1444,7 +1455,9 @@ function _canAttackAfterGrito(state, pi, cost) {
   if (!foes.length) return false;
   const attackers = [];
   for (const a of p.field || []) {
-    if (a?.silenced || isApodrecida(a)) continue;
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Fúria (e ataca:
+    // canAttack não bloqueia silenciado) — só a apodrecida não conta.
+    if (isApodrecida(a)) continue;
     attackers.push(a);
   }
   const statused = statusedSet(state);
@@ -1476,7 +1489,8 @@ function _gritoWorthIt(state, pi, cost) {
   const foes = foesOf(state, pi);
   if (!foes.length) {
     for (const a of state.players[pi]?.field || []) {
-      if (!a?.silenced && !isApodrecida(a)) return true;
+      // (1.51.121 item 15, F-AI1) silenciado PODE receber Fúria.
+      if (!isApodrecida(a)) return true;
     }
     // (1.51.99) A carta invocada NÃO conta: o Grito dá Fúria aos
     // aliados MENOS a si mesma — sem nenhum outro aliado, não
@@ -1493,7 +1507,8 @@ function _canAttackAfterTecnicas(state, pi, cost) {
   const field = p.field || [];
   for (let ai = 0; ai < field.length; ai++) {
     const a = field[ai];
-    if (!a || a.silenced) continue;
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Sobrepujar.
+    if (!a) continue;
     if (isOverpower(a)) continue;
     for (let fi = 0; fi < foes.length; fi++) {
       if (!DfRules.canAttack(state, pi, ai, 1 - pi, fi)?.ok) continue;
@@ -1542,7 +1557,10 @@ export function onEnterUsable(state, pi, oe, cost = 0, extra = null) {
     case "ursificacao": case "devorar":
       return allies.length > 0;
     case "corromper":
-      return allies.some((c) => c && !c.corrupted && !c.silenced);
+      // (1.51.121 item 12, F-AI1) nunca em quem já tem SEM HONRA
+      // natural (CAVALEIRO DA NOITE, REI CAVEIRA). (Item 15)
+      // silenciado PODE receber o status.
+      return allies.some((c) => c && !c.corrupted && !c.corruptedNoHonor && !hasNaturalNoHonor(c));
     case "roubar":
       return (state.players[1 - pi]?.hand || []).length > 0;
     case "bolhas":
@@ -1554,7 +1572,9 @@ export function onEnterUsable(state, pi, oe, cost = 0, extra = null) {
     case "gritoDeGuerra":
       return _gritoWorthIt(state, pi, cost);
     case "guardiao":
-      return allies.some((c) => c && !c.silenced);
+      // (1.51.121 item 15, F-AI1) silenciado PODE receber Proteção —
+      // basta haver um aliado em campo para proteger.
+      return allies.some((c) => c);
     case "charme":
       return foes.length > 0;
     case "trocaInjusta":
@@ -1562,7 +1582,9 @@ export function onEnterUsable(state, pi, oe, cost = 0, extra = null) {
     case "tecnicasDeCombate":
       return _canAttackAfterTecnicas(state, pi, cost);
     case "roletaRussa":
-      return allies.length < foes.length;
+      // (1.51.121 item 13) só invoca se, DEPOIS de invocar, ficar com
+      // MENOS campeões que o adversário (o empate não vale — aguarda).
+      return allies.length + 1 < foes.length;
     case "imitar":
       for (const c of allies) {
         if (!c) continue;
@@ -1606,9 +1628,8 @@ function _strongestIn(arr) {
 // teste da escola. Prisão Prismática e Zero Absoluto NÃO são
 // vetados pela Barreira, como manda a tabela. O Fortalecer (+1 de
 // Poder) não é status e vale com qualquer aliado sem apodrecida,
-// inclusive silenciado — só os status da lista (Crescimento,
-// Investida, Sobrepujar, Fúria, Proteção, Barreira, Corromper,
-// Inspirar) são vetados no silenciado.
+// inclusive silenciado. (1.51.121 item 15) NENHUM status é vetado
+// no silenciado — o bloqueio de receber status caiu.
 // (O custo é o de can_play: Poder atual — talento tem Poder 0,
 // custo 0; só o Grito o usa, via _gritoWorthIt.)
 function _talentUsable(state, pi, eff, cost = 0) {
@@ -1644,7 +1665,9 @@ function _talentUsable(state, pi, eff, cost = 0) {
     case "fortalecerTalento":
       return allies.some((c) => c && !isApodrecida(c));
     case "corromperTalento":
-      return allies.some((c) => c && !c.corrupted && !c.silenced);
+      // (1.51.121 item 12, F-AI1) nunca em SEM HONRA natural.
+      // (Item 15) silenciado PODE receber o status.
+      return allies.some((c) => c && !c.corrupted && !c.corruptedNoHonor && !hasNaturalNoHonor(c));
     case "gritoDeGuerraTalento":
       return _gritoWorthIt(state, pi, cost);
     case "investidaTalento":
@@ -1652,11 +1675,8 @@ function _talentUsable(state, pi, eff, cost = 0) {
     case "tecnicasDeCombateTalento":
       return _canAttackAfterTecnicas(state, pi, cost);
     case "barreira":
-      // NOVO: silenciado não recebe Barreira (o motor nem
-      // aplica) — sem aliado não silenciado, o talento não
-      // protege ninguém.
-      return allies.length > 0 && foes.length > 0
-        && allies.some((c) => c && !c.silenced);
+      // (1.51.121 item 15, F-AI1) silenciado PODE receber Barreira.
+      return allies.length > 0 && foes.length > 0;
     case "doppelganger": {
       // (Fase 2, livro regra 6) A cópia precisa de lugar no
       // campo e herda tudo do original: nunca copiar
@@ -1736,12 +1756,20 @@ function _ultDamageWorthIt(state, pi, ut) {
     }
     case "poison":
       return foes.some((c) => powerOf(c) >= 2 && (c.poisonTurns ?? 0) === 0);
-    case "hook":
+    case "hook": {
       // (1.51.96 item 8) EXCETO envenenado: roubar um campeão
       // com veneno é ficar com um campeão que morre em 2
       // rodadas no próprio campo — só vale com um P1/P2 LIMPO.
+      // (1.51.121 item 4) NUNCA puxar Poder 1: o alvo é SORTEADO
+      // pelo motor entre P1/P2, então o portão exige que o pool
+      // (P1/P2, sem apodrecida — a Proteção NÃO tira do pool,
+      // item 14) não tenha NENHUM P1 e tenha um P2 LIMPO.
+      const hookPool = foes.filter((c) => (powerOf(c) === 1 || powerOf(c) === 2) && !isApodrecida(c));
       return (state.players[pi]?.field || []).length < 6
-        && foes.some((c) => (powerOf(c) === 1 || powerOf(c) === 2) && !isApodrecida(c) && (c.poisonTurns ?? 0) === 0);
+        && hookPool.length > 0
+        && hookPool.every((c) => powerOf(c) === 2)
+        && hookPool.some((c) => (c.poisonTurns ?? 0) === 0);
+    }
     case "cometStarfall": {
       let myP1 = 0;
       for (const c of state.players[pi]?.field || []) if (powerOf(c) <= 1) myP1 += 1;
@@ -1768,7 +1796,8 @@ function _freeAttackKillPossible(state, pi) {
   if (!foes.length) return false;
   const valid = [];
   for (const a of p.field || []) {
-    if (!a || a.tapped || isApodrecida(a) || a.silenced) continue;
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
+    if (!a || a.tapped || isApodrecida(a)) continue;
     if (powerOf(a) < 2) continue;
     // (1.51.55 item 6) INVESTIDA nunca 2x no mesmo aliado.
     if (a.constantEffect === "investida" || (a.abilityType === "constant" && a.abilityName === "Investida")) continue;
@@ -1799,7 +1828,8 @@ function _investidaTalentWorthIt(state, pi) {
   const p = state.players[pi] || {};
   let hasAlly = false;
   for (const a of p.field || []) {
-    if (!a || a.tapped || isApodrecida(a) || a.silenced) continue;
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
+    if (!a || a.tapped || isApodrecida(a)) continue;
     if (powerOf(a) < 2) continue;
     if (a.constantEffect === "investida" || (a.abilityType === "constant" && a.abilityName === "Investida")) continue;
     hasAlly = true;
@@ -1828,7 +1858,12 @@ function _isLateGame(state) {
  * livro — vetos de fim de jogo, Barreira no Vampirismo, mão cheia
  * na Conjuração e no Amedrontar — moram aqui, no planejador, porque
  * o cérebro antigo (ai_brain.gd) não pode mudar nesta frente. */
-function _ultimateAllowed(state, pi) {
+// `hasSummonNow`: há uma invocação que a IA faria AGORA (lista de
+// candidatas do feixe, já com todos os portões) — a Força da Floresta
+// só vale DEPOIS de invocar tudo (1.51.121 item 3). Quem chama sem
+// esse contexto (sondas de Rapidez/Energizar) passa false: a sonda só
+// pergunta se a Ultimate vale em si; a ordem é imposta na decisão.
+function _ultimateAllowed(state, pi, hasSummonNow = false) {
   const p = state.players[pi] || {};
   const foes = foesOf(state, pi);
   const ut = heroUltType(p);
@@ -1873,13 +1908,23 @@ function _ultimateAllowed(state, pi) {
         && (state.players[1 - pi]?.hand || []).length < 8;
     case "targetAlly":
       return (p.field || []).length > 0;
-    case "infinitePower":
-      return (p.field || []).some((c) => c && !c.silenced);
+    case "infinitePower": {
+      // (1.51.121 itens 2 e 3, F-AI1) a Força da Floresta dá
+      // CRESCIMENTO (flag do motor: `foreverGrowth`) — só vale com
+      // um aliado SEM a flag (reaplicar em quem já tem é desperdício;
+      // a habilidade NATIVA Crescimento não conta: o +1 da flag soma
+      // com o +1 da habilidade) e só DEPOIS de invocar tudo o que a
+      // IA invocaria neste turno (o invocado depois não ganharia o
+      // status). (Item 15) silenciado PODE receber o status.
+      const hasAllyWithoutGrowth = (p.field || [])
+        .some((c) => c && !c.foreverGrowth);
+      return hasAllyWithoutGrowth && !hasSummonNow;
+    }
     case "wallProtect":
-      // (1.51.120 Frente F) A GRANDE MURALHA — como a Força Infinita:
-      // vale com qualquer aliado não silenciado. Sem o veto de fim
-      // de jogo: o +1 fora do turno é imediato.
-      return (p.field || []).some((c) => c && !c.silenced);
+      // (1.51.120 Frente F) A GRANDE MURALHA — como a Força Infinita.
+      // Sem o veto de fim de jogo: o +1 fora do turno é imediato.
+      // (1.51.121 item 15, F-AI1) silenciado PODE receber Muralha.
+      return (p.field || []).length > 0;
     case "reuseInstant":
       return (p.field || []).some((c) => _reuseCandidateOk(state, pi, c));
     case "potion":
@@ -1887,9 +1932,9 @@ function _ultimateAllowed(state, pi) {
     case "targetAllyShield":
       // (1.51.108 item 13) PROTEÇÃO protege 2 aliados ALEATÓRIOS
       // (qualquer Poder — antes, só P1): vale com qualquer aliado
-      // que possa receber o status (não apodrecida, não silenciado,
-      // sem Proteção permanente).
-      return (p.field || []).some((c) => c && !isApodrecida(c) && !c.silenced && !c.shieldedPermanent);
+      // que possa receber o status (não apodrecida, sem Proteção
+      // permanente). (1.51.121 item 15, F-AI1) silenciado PODE receber.
+      return (p.field || []).some((c) => c && !isApodrecida(c) && !c.shieldedPermanent);
     case "targetAllyFreeAttack":
       return _freeAttackKillPossible(state, pi);
     case "drawCard":
@@ -2102,7 +2147,9 @@ function _candidateActions(state, pi) {
         // além da tabela — sem eles o feixe gastava a carta
         // só pelo corpo (ver `_instantExtraBlocked`).
         if (_instantExtraBlocked(state, pi, card, i)) continue;
-        if (oe === "roletaRussa" && !_isLosing(state, pi)) continue;
+        // (1.51.121 item 13) o placar não decide mais: só invoca se,
+        // DEPOIS de invocar, ficar com MENOS campeões que o adversário.
+        if (oe === "roletaRussa" && !((state.players[pi]?.field || []).length + 1 < (state.players[1 - pi]?.field || []).length)) continue;
       }
       // (Escola Grupo 6) A Podridão não apodrece nada com 4
       // pilhas ou baralho vazio — o motor nem aplica o efeito.
@@ -2123,6 +2170,9 @@ function _candidateActions(state, pi) {
       // não pode "descobrir" que gastar à toa vale a pena.
       const eff = String(card.talentEffect || "");
       if (!_talentUsable(state, pi, eff, powerOf(card))) continue;
+      // (1.51.121 item 8) debuff que um Transformar jogável apagaria
+      // no mesmo alvo — o Transformar sai primeiro.
+      if (transformBlocksDebuff(state, pi, eff)) continue;
       const play = talentPlays.get(i);
       if (play) {
         out.push({ type: "talent", hand_idx: i, talentPlay: play });
@@ -2155,7 +2205,10 @@ function _candidateActions(state, pi) {
     }
   }
   void foes;
-  const ult = _ultimateAllowed(state, pi)
+  // (1.51.121 item 3, F-AI1) a Força da Floresta só entra nas candidatas
+  // depois de invocar tudo: `out` já tem as invocações que a IA faria
+  // agora (com todos os portões) — com alguma pendente, o portão fecha.
+  const ult = _ultimateAllowed(state, pi, out.some((a) => a?.type === "summon"))
     ? (pickUltimate(state, pi, false) || pickUltimate(state, pi, true))
     : null;
   if (ult) out.push({ type: "ultimate", ultAction: ult });

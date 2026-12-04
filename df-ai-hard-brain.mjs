@@ -236,14 +236,15 @@ function canSameTurnAttackAfterSummon(state, seat, card, actionsAfter) {
 }
 
 /** Premissas 1/15: aliado com Técnicas/Grito deve poder atacar no mesmo turno.
- *  (1.51.96 item 13a) SILENCIADO não recebe Sobrepujar (Técnicas) nem
- *  Fúria (Grito) — não conta como atacante do follow-up. */
+ *  (1.51.121 item 15, F-AI1) silenciado PODE receber Sobrepujar
+ *  (Técnicas) e Fúria (Grito) — e ataca (canAttack não bloqueia
+ *  silenciado). */
 function canAllyFollowUpAttackAfterGrant(state, seat, actionsAfter, grant) {
   if ((actionsAfter ?? 0) < 1 || enemyFieldCount(state, seat) <= 0) return false;
   const field = state.players[seat]?.field || [];
   if (!field.length) return false;
   for (const c of field) {
-    if (!c || c.tapped || c.frozen || c.silenced) continue;
+    if (!c || c.tapped || c.frozen) continue;
     const stub = {
       ...c,
       tapped: false,
@@ -272,8 +273,8 @@ function hookReady(state, seat) {
 /** (1.51.96 item 11) espelho de _can_attack_after_grito (ai_brain.gd):
  *  depois de pagar o custo, algum aliado com a Fúria (+1 de Poder) pode
  *  atacar E destruir um adversário. A carta invocada NÃO conta (não
- *  recebe a própria Fúria); SILENCIADO não recebe Fúria (item 13a) e a
- *  APODRECIDA nunca ganha Poder — nenhum dos dois conta. */
+ *  recebe a própria Fúria); (1.51.121 item 15, F-AI1) silenciado PODE
+ *  receber Fúria — só a APODRECIDA nunca ganha Poder e não conta. */
 function canAttackAfterGrito(state, seat, cost) {
   const pl = state.players[seat];
   if (!pl) return false;
@@ -281,7 +282,7 @@ function canAttackAfterGrito(state, seat, cost) {
   if (!foes.length) return false;
   const statused = state.aiStatusedUids || new Set();
   for (const a of (pl.field || [])) {
-    if (!a || a.silenced || a.podridao || a.name === "APODRECIDA") continue;
+    if (!a || a.podridao || a.name === "APODRECIDA") continue;
     if (a.tapped || a.frozen || a.charme) continue;
     const pa = (a.currentPower ?? a.power ?? 0) + 1;
     for (const { c: f } of foes) {
@@ -304,7 +305,8 @@ function canAttackAfterGrito(state, seat, cost) {
  *  em campo, quando o +1 de Poder ainda vale como defesa. */
 function gritoWorthIt(state, seat, cost) {
   if (!foesExcludingCharmed(state, seat).length) {
-    return (state.players[seat]?.field || []).some((a) => a && !a.silenced
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Fúria.
+    return (state.players[seat]?.field || []).some((a) => a
       && !(a.podridao || a.name === "APODRECIDA"));
   }
   return canAttackAfterGrito(state, seat, cost);
@@ -312,9 +314,9 @@ function gritoWorthIt(state, seat, cost) {
 
 /** (1.51.96 itens 12 e 14) espelho de _free_attack_kill_possible
  *  (ai_brain.gd): o aliado mais forte que pode receber o ataque livre
- *  da Tina DESTRÓI um adversário com ele. NUNCA num P1, nunca num
- *  SILENCIADO (item 13a), nunca cansado ou apodrecida; a Investida não
- *  ataca Resistente. Devolve { attIdx } ou null. */
+ *  da Tina DESTRÓI um adversário com ele. NUNCA num P1, nunca cansado
+ *  ou apodrecida; (1.51.121 item 15, F-AI1) silenciado PODE receber
+ *  Investida. A Investida não ataca Resistente. Devolve { attIdx } ou null. */
 function freeAttackKillPossible(state, seat) {
   const pl = state.players[seat];
   if (!pl) return null;
@@ -322,7 +324,7 @@ function freeAttackKillPossible(state, seat) {
   const statused = state.aiStatusedUids || new Set();
   const valid = [];
   (pl.field || []).forEach((a, i) => {
-    if (!a || a.tapped || a.podridao || a.name === "APODRECIDA" || a.silenced) return;
+    if (!a || a.tapped || a.podridao || a.name === "APODRECIDA") return;
     if ((a.currentPower ?? a.power ?? 0) < 2) return;
     if (hasInvestida(a)) return;
     valid.push({ a, i });
@@ -350,8 +352,9 @@ function freeAttackKillPossible(state, seat) {
 function investidaTalentWorthIt(state, seat) {
   const pl = state.players[seat];
   if (!pl) return false;
+  // (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
   const hasAlly = (pl.field || []).some((a) => a && !a.tapped
-    && !(a.podridao || a.name === "APODRECIDA") && !a.silenced
+    && !(a.podridao || a.name === "APODRECIDA")
     && (a.currentPower ?? a.power ?? 0) >= 2 && !hasInvestida(a));
   if (!hasAlly) return false;
   if (!foesExcludingCharmed(state, seat).length) return true;
@@ -487,11 +490,11 @@ function onEnterUsable(state, seat, oe, actionsAfter = 0) {
     case "fortalecer": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
     case "ursificacao": return fc > 0;
     case "devorar": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
-    // F7-11 D4: o nativo Sem Honra É alvo válido de CORROMPER — o offline
-    // só exclui quem já tem o flag `corrupted` (ai_brain.gd: _best_talent
-    // e _oe_usable "corromper"); o onDestroy nativo não exclui.
-    // (1.51.96 item 13a) e nunca num SILENCIADO.
-    case "corromper": return (pl?.field || []).some((c) => c && !(c.corruptedNoHonor || c.corrupted) && !c.silenced);
+    // (1.51.121 item 12, F-AI1) nunca em quem já tem SEM HONRA
+    // natural (CAVALEIRO DA NOITE, REI CAVEIRA) — o nativo JÁ tem
+    // o efeito, corromper nele é desperdício. (Item 15) silenciado
+    // PODE receber o status.
+    case "corromper": return (pl?.field || []).some((c) => c && !(c.corruptedNoHonor || c.corrupted) && !hasNaturalNoHonor(c));
     case "roubar":
     case "bolhas": return enemyHasHand(state, seat);
     case "pesadelo": return true;
@@ -502,13 +505,13 @@ function onEnterUsable(state, seat, oe, actionsAfter = 0) {
       // a Fúria (ou, sem adversários, com aliado para guardar o +1).
       return gritoWorthIt(state, seat, (pl?.actions ?? 0) - (actionsAfter ?? 0));
     case "guardiao":
-      // (1.51.96 item 13a) o Guardião protege OS OUTROS aliados — sem
-      // um aliado NÃO silenciado, não faz nada.
-      return (pl?.field || []).some((c) => c && !c.silenced);
+      // (1.51.96 item 13a) o Guardião protege OS OUTROS aliados.
+      // (1.51.121 item 15, F-AI1) silenciado PODE receber Proteção.
+      return (pl?.field || []).some((c) => c);
     case "charme": return enemyFc > 0;
     case "trocaInjusta": return hasFoePower(state, seat, 2);
     case "tecnicasDeCombate": return canAllyFollowUpAttackAfterGrant(state, seat, actionsAfter, "tecnicas");
-    case "roletaRussa": return enemyFc > fc;
+    case "roletaRussa": return fc + 1 < enemyFc;
     case "imitar": return imitarUsable(state, seat, actionsAfter);
     default: return true;
   }
@@ -623,6 +626,113 @@ export function gate8CanSummonAndAttack(state, seat, card, actionsAfter) {
   return false;
 }
 
+/** (1.51.121 item 8) DEBUFFS que um Transformar jogável apagaria no
+ *  mesmo alvo: o item 7 do lote faz a transformação limpar TODOS os
+ *  buffs/debuffs, então a IA não pode gastar o debuff num campeão que
+ *  vai transformar. O bloqueio é POR ALVO — o debuff só é segurado
+ *  quando o Transformar mira o MESMO campeão que o debuff miraria
+ *  (se mirarem alvos diferentes, o debuff sai normal). Dano direto
+ *  (Bola de Fogo, Explosão, Raio) fica FORA do escopo: o pedido era
+ *  dos status; o -1 também se perderia, mas é outra frente.
+ *  Espelho de ai_brain.gd (_DEBUFF_EFFECTS / _transform_blocks_debuff). */
+const DEBUFF_EFFECTS = new Set(["mordidaVenenosa", "fumacaToxica",
+  "rajadaCongelante", "prisaoPrismatica", "incendiar", "baforadaVenenosa",
+  "prisaoPrismaticaTalento", "zeroAbsoluto", "tornadoDeFogo"]);
+
+/** Alvo do Transformar jogável AGORA (o mais forte P2+ sem Barreira,
+ *  pool do motor, espelho de pickOnEnterResolution), ou null quando
+ *  não há Transformar jogável na mão (instantânea invocável ou
+ *  talento jogável, com campo livre). */
+function transformTarget(state, seat) {
+  const pl = state.players[seat];
+  if (!pl) return null;
+  if (fieldCount(state, seat) >= MAX_FIELD) return null;
+  const hand = pl.hand || [];
+  const actions = pl.actions ?? 0;
+  let playable = false;
+  for (const card of hand) {
+    if (!card) continue;
+    if (card.category === "champion" && card.onEnter === "transformarBichinho"
+        && !summonPremiseBlocked(state, seat, card, 0)
+        && onEnterUsable(state, seat, "transformarBichinho")
+        && actions >= championSummonCost(card)) { playable = true; break; }
+    if (card.category === "talent" && card.talentEffect === "transformarBichinhoTalento"
+        && actions >= talentPlayCost(card)) { playable = true; break; }
+  }
+  if (!playable) return null;
+  const pool = foesExcludingCharmed(state, seat).filter((t) => t.c
+    && (t.c.currentPower ?? t.c.power ?? 0) >= 2
+    && !t.c.barrier && !t.c.barrierPermanent);
+  if (!pool.length) return null;
+  pool.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
+  return { p: pool[0].p, i: pool[0].i };
+}
+
+/** Alvo que um debuff miraria AGORA (espelho dos pickers do cérebro),
+ *  ou null quando o debuff não tem alvo. A Fumaça Tóxica não tem ramo
+ *  em pickOnEnterResolution (o motor escolhe sozinho): espelha-se o
+ *  auto-pick do motor — o mais forte ainda sem veneno. */
+function debuffTarget(state, seat, effect) {
+  const foes = foesExcludingCharmed(state, seat);
+  const pw = (t) => t.c.currentPower ?? t.c.power ?? 0;
+  const strongest = (list) => {
+    if (!list.length) return null;
+    const sorted = [...list].sort((a, b) => pw(b) - pw(a));
+    return { p: sorted[0].p, i: sorted[0].i };
+  };
+  // Prefere alvo limpo; sem limpo, usa o pool inteiro (offline
+  // _status_target_ok — mirar um já-statusado ainda é abate).
+  const cleanFirst = (pool, isClean) => {
+    const clean = pool.filter(isClean);
+    return strongest(clean.length ? clean : pool);
+  };
+  switch (effect) {
+    case "mordidaVenenosa":
+      return strongest(foes.filter((t) => t.c && !t.c.shielded && !t.c.poisoned
+        && pw(t) > 1 && !t.c.barrier && !t.c.barrierPermanent));
+    case "fumacaToxica":
+      return strongest(foes.filter((t) => t.c && !t.c.poisoned));
+    case "rajadaCongelante":
+      return cleanFirst(foes.filter((t) => t.c && !t.c.shielded
+        && !t.c.barrier && !t.c.barrierPermanent), (t) => !t.c.frozen);
+    case "prisaoPrismatica":
+      return strongest(foes.filter((t) => t.c && !t.c.prisaoPrismatica && pw(t) >= 2));
+    case "incendiar":
+      return cleanFirst(foes.filter((t) => t.c && !t.c.shielded
+        && !t.c.barrier && !t.c.barrierPermanent && pw(t) >= 2), (t) => !t.c.burning);
+    case "baforadaVenenosa": {
+      // (listTalentPlays) o pool de talentos exclui o protegido
+      // (shielded); com o Gancho pronto só P3+, senão P2+ (nunca P1).
+      const pool = foes.filter((t) => t.c && !t.c.shielded && !t.c.poisoned);
+      const min = hookReady(state, seat) ? 3 : 2;
+      return strongest(pool.filter((t) => pw(t) >= min));
+    }
+    case "prisaoPrismaticaTalento":
+      return strongest(foes.filter((t) => t.c && !t.c.shielded
+        && !t.c.prisaoPrismatica && pw(t) >= 2));
+    case "zeroAbsoluto":
+      return strongest(foes.filter((t) => t.c && !t.c.shielded));
+    case "tornadoDeFogo":
+      return strongest(foes.filter((t) => t.c && !t.c.shielded
+        && !t.c.barrier && !t.c.barrierPermanent));
+    default:
+      return null;
+  }
+}
+
+/** (1.51.121 item 8) true quando a IA tem um Transformar jogável
+ *  que mira o MESMO campeão que o debuff `effect` miraria — nesse
+ *  caso o debuff NÃO sai agora (o Transformar sai primeiro e o
+ *  debuff volta a valer no turno seguinte, no alvo que restar). */
+export function transformBlocksDebuff(state, seat, effect) {
+  if (!DEBUFF_EFFECTS.has(effect)) return false;
+  const tt = transformTarget(state, seat);
+  if (!tt) return false;
+  const dt = debuffTarget(state, seat, effect);
+  if (!dt) return false;
+  return tt.p === dt.p && tt.i === dt.i;
+}
+
 /** Score de invocação estilo aiSelectBestSummon (sem peeks de mão humana). */
 export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
   if (!card || card.category !== "champion") return -9999;
@@ -647,6 +757,10 @@ export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
   if (GATE_8.has(card.name) && !gate8CanSummonAndAttack(state, seat, card, actionsAfter))
     return -9999;
   const oe = card.onEnter;
+  // (1.51.121 item 8) debuff que um Transformar jogável apagaria no
+  // mesmo alvo — o Transformar sai primeiro; o debuff volta a valer
+  // no turno seguinte, no alvo que restar.
+  if (transformBlocksDebuff(state, seat, oe)) return -9999;
   // D-N07 (offline _best_summon + ai_bolhas_pesadelo_used, ai_brain.gd:447-560,
   // 1.51.65 T10): BOLHAS/PESADELO nunca 2× no mesmo turno — nem como
   // último recurso (a 2ª aplicação é idempotente).
@@ -675,9 +789,10 @@ export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
   }
   if (oe === "corromper") {
     const allies = pl.field || [];
-    // F7-11 D4: ver o `case "corromper"` acima — o nativo Sem Honra conta.
-    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.corruptedNoHonor || c.corrupted))) score += 14;
-    else if (allies.some((c) => c && !(c.corruptedNoHonor || c.corrupted))) score += 4;
+    // (1.51.121 item 12, F-AI1) nem P1 com SEM HONRA natural vale +14;
+    // o +4 delega ao portão (como o offline: `elif _oe_usable(...)`).
+    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.corruptedNoHonor || c.corrupted) && !hasNaturalNoHonor(c))) score += 14;
+    else if (onEnterUsable(state, seat, "corromper", actionsAfter)) score += 4;
   }
   // F7-11 D12: sem bônus de ritual — o offline pontua o ritual como corpo
   // comum (Poder×10 - custo×2); o +23 + Poder×4 fazia a substituta
@@ -788,8 +903,10 @@ export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
   // a penalidade a desprioriza sem vetar.
   if (oe === "necromancia") score += ((pl.discard?.length || 0) > 0 ? 5 : -6);
   if (oe === "roletaRussa") {
-    // JAMAIS: rival sem campeões ou IA com mais/igual campeões que o rival.
-    if (enemyFc <= 0 || enemyFc <= fc) return -9999;
+    // (1.51.121 item 13) JAMAIS: rival sem campeões ou IA que, DEPOIS
+    // de invocar, não ficaria com MENOS campeões que o rival (o empate
+    // não vale — aguarda). Antes de invocar: atrás por 2 ou mais.
+    if (enemyFc <= 0 || fc + 1 >= enemyFc) return -9999;
     score += 2;
   }
   // 8M (offline _best_summon, ai_brain.gd): constantes valiosas — espelho
@@ -845,6 +962,14 @@ function noVpOnDestroy(c) {
   if (c.corruptedNoHonor || c.corrupted) return true;
   if (c.silenced) return false;
   return c.onDestroy === "noHonor" || c.abilityName === "Sem Honra";
+}
+// (1.51.121 item 12, F-AI1) SEM HONRA pela habilidade constante
+// (CAVALEIRO DA NOITE, REI CAVEIRA) — diferente de `corrupted`
+// (que só o Corromper marca). Não depende de silêncio nem de
+// corrompido: o natural JÁ tem o efeito, corromper nele é desperdício.
+// Espelho de GameState._sem_honra_natural (game_state.gd).
+function hasNaturalNoHonor(c) {
+  return !!c && (c.onDestroy === "noHonor" || c.abilityName === "Sem Honra");
 }
 
 /** S2-M13 (offline _win_attack, ai_brain.gd:963): ataque que vence AGORA.
@@ -1003,6 +1128,9 @@ function scoreTalentStart(state, seat, action) {
   const te = card.talentEffect;
   const pl = state.players[seat];
   const fc = fieldCount(state, seat);
+  // (1.51.121 item 8) debuff que um Transformar jogável apagaria no
+  // mesmo alvo — o Transformar sai primeiro.
+  if (transformBlocksDebuff(state, seat, te)) return -9999;
   // D-N13 (offline _best_talent, ai_brain.gd:805-961): os gates de talento
   // do offline — sem eles, a IA jogava talentos sem efeito (e, antes do
   // fix D-N01, travava a partida). `foes` exclui o próprio enfeitiçado.
@@ -1027,16 +1155,15 @@ function scoreTalentStart(state, seat, action) {
   if (te === "investidaTalento") {
     // (1.51.96 item 14) o talento INVESTIDA é PERMANENTE — sem
     // adversários vale com aliado livre P2+; com adversários, só
-    // quando o ataque livre DESTRÓI alguém. Nunca em P1, nunca num
-    // SILENCIADO (item 13a: não recebe status).
+    // quando o ataque livre DESTRÓI alguém. Nunca em P1.
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
     return investidaTalentWorthIt(state, seat) ? 8 : -9999;
   }
   if (te === "corromperTalento") {
-    // U-B10 (rodada 5): o offline só exclui quem já tem o flag `corrupted`
-    // ("corromper nunca 2x") — aliado nativo Sem Honra (onDestroy noHonor)
-    // é jogado e o efeito é desperdiçado, igual ao offline.
-    // (1.51.96 item 13a) e nunca num SILENCIADO.
-    const ok = (pl.field || []).some((c) => c && !c.corrupted && !c.silenced);
+    // (1.51.121 item 12, F-AI1) nunca em SEM HONRA natural — o nativo
+    // JÁ tem o efeito, o talento seria desperdiçado. (Item 15)
+    // silenciado PODE receber o status.
+    const ok = (pl.field || []).some((c) => c && !c.corrupted && !c.corruptedNoHonor && !hasNaturalNoHonor(c));
     return ok ? 8 : -9999;
   }
   if (te === "ressuscitarTalento") {
@@ -1323,10 +1450,9 @@ export function pickOnEnterResolution(state, seat, ability, casterIdx, fieldIdx)
     return { targetP: pool[0].p, targetI: pool[0].i };
   }
   if (ability === "corromper") {
-    // F7-11 D4: o nativo Sem Honra É alvo válido de CORROMPER (o offline
-    // só exclui quem já tem o flag `corrupted`).
-    // (1.51.96 item 13a) e nunca num SILENCIADO.
-    const allies = gatherAlly((c) => c && !c.corruptedNoHonor && !c.silenced
+    // (1.51.121 item 12, F-AI1) nunca em SEM HONRA natural.
+    // (Item 15) silenciado PODE receber o status.
+    const allies = gatherAlly((c) => c && !c.corruptedNoHonor && !c.corrupted && !hasNaturalNoHonor(c)
       && (c.currentPower ?? c.power ?? 0) === 1);
     if (!allies.length) return null;
     return { targetP: allies[0].p, targetI: allies[0].i };
@@ -1530,12 +1656,13 @@ export function listTalentPlays(state, seat) {
       play._target = { targetP: seat, targetI: best };
     }
     if (te === "investidaTalento") {
-      // (1.51.96 item 14) NUNCA num P1, nunca num SILENCIADO (13a:
-      // não recebe status), nunca cansado ou apodrecida; o motor
-      // escolhe o mais forte entre os válidos.
+      // (1.51.96 item 14) NUNCA num P1, nunca cansado ou apodrecida;
+      // (1.51.121 item 15) o SILENCIADO PODE receber o status — o
+      // bloqueio de receber status caiu; o motor escolhe o mais
+      // forte entre os válidos.
       const pool = [];
       (pl.field || []).forEach((ch, fi) => {
-        if (!ch || ch.tapped || ch.podridao || ch.name === "APODRECIDA" || ch.silenced) return;
+        if (!ch || ch.tapped || ch.podridao || ch.name === "APODRECIDA") return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < 2 || hasInvestida(ch)) return;
         pool.push({ i: fi, pw });
@@ -1553,14 +1680,12 @@ export function listTalentPlays(state, seat) {
       play._target = { targetP: seat, targetI: best };
     }
     if (te === "corromperTalento") {
-      // U-B10 (rodada 5): espelho do gate do score — o offline só exclui
-      // quem já tem o flag `corrupted`; o nativo Sem Honra é alvo válido
-      // (o efeito é desperdiçado, igual ao offline).
-      // (1.51.96 item 13a) e nunca num SILENCIADO.
+      // (1.51.121 item 12, F-AI1) espelho do gate do score: nunca em
+      // SEM HONRA natural. (Item 15) silenciado PODE receber o status.
       let best = null;
       let bestP = Infinity;
       (pl.field || []).forEach((ch, fi) => {
-        if (!ch || ch.corrupted || ch.silenced) return;
+        if (!ch || ch.corrupted || ch.corruptedNoHonor || hasNaturalNoHonor(ch)) return;
         if (ch.podridao || ch.name === "APODRECIDA") return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < bestP) {
@@ -1584,6 +1709,48 @@ export function listTalentPlays(state, seat) {
   return plays;
 }
 
+// (1.51.121 item 6, F-AI1) "P2 COM buffs": Poder acima da base ou um
+// status de buff ativo. Espelho de GameState._poison_buffed
+// (game_state.gd) — o precedente `currentPower > power` é do
+// ai_planner.gd (`buffed`). `crescimento`/`ultGrowth` são os nomes do
+// GDScript (o motor JS usa `foreverGrowth` para a flag da Força
+// Infinita); `inspiracao` é o flag do motor, `inspirarBuff` o +1.
+function poisonBuffed(c) {
+  if (!c) return false;
+  if ((c.currentPower ?? 0) > (c.power ?? 0)) return true;
+  return !!c.crescimento || !!c.ultGrowth
+    || (c.furyStacks ?? 0) > 0
+    || !!c.inspiracao || (c.inspirarBuff ?? 0) > 0
+    || (c.shieldedTurns ?? 0) !== 0
+    || (c.wallBuff ?? 0) > 0
+    || (c.tecnicasTurns ?? 0) > 0 || !!c.tecnicasSobrepujar
+    || !!c.freeAttack;
+}
+// (1.51.121 item 6, F-AI1) Quimera — ENVENENAR: P3+ sem veneno,
+// depois P2 com buffs, depois P2 sem veneno; NUNCA P1. null quando
+// não há alvo válido (só P1 ou todos envenenados). `foes` são os
+// `{ p, i, c }` de foesExcludingCharmed. Espelho de
+// GameState._poison_priority_pick (game_state.gd).
+function poisonPriorityPick(foes) {
+  const clean = (foes || []).filter((t) => t?.c && !t.c.poisoned);
+  if (!clean.length) return null;
+  const p3 = clean.filter((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 3);
+  if (p3.length) {
+    p3.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
+    return p3[0];
+  }
+  const p2b = clean.filter((t) => (t.c.currentPower ?? t.c.power ?? 0) === 2 && poisonBuffed(t.c));
+  if (p2b.length) {
+    p2b.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
+    return p2b[0];
+  }
+  const p2 = clean.filter((t) => (t.c.currentPower ?? t.c.power ?? 0) === 2);
+  if (p2.length) {
+    p2.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
+    return p2[0];
+  }
+  return null;
+}
 /**
  * Ultimate jogável (heurística vs-IA, sem peeks).
  * @param {boolean} forceEndOfTurn — iceWitch/pirate só no fim.
@@ -1639,11 +1806,10 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // Bastion: Proteção em 2 aliados aleatórios (qualquer Poder) — usa no fim do turno.
     if (!forceEndOfTurn) return null;
     // D-N18 (offline next_action): basta qualquer aliado que possa receber o status.
-    // (1.51.96 item 13a) e o aliado tem de NÃO estar silenciado: SILENCIADO
-    // não recebe outros status.
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Proteção.
     const anyShieldable = (pl.field || []).some((c) => c
       && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
-      && !c.silenced && !c.shieldedPermanent);
+      && !c.shieldedPermanent);
     if (!anyShieldable) return null;
     return { ...base, targetP: null, targetI: null };
   }
@@ -1666,24 +1832,26 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     if (ultType === "targetAllyFreeAttack") {
       // (1.51.96 itens 12 e 14) a Ultimate da Tina só vale quando o
       // ataque livre DESTRÓI um adversário — NUNCA num aliado de Poder
-      // 1, nunca num SILENCIADO (não recebe status). O motor escolhe
-      // o aliado mais forte; o portão olha para ele.
+      // 1. (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
+      // O motor escolhe o aliado mais forte; o portão olha para ele.
       const kill = freeAttackKillPossible(state, seat);
       if (!kill) return null;
       return { ...base, targetP: seat, targetI: kill.attIdx };
     }
-    // U-D06 (rodada 3, offline use_ultimate game_state.gd:1449-1485):
-    // FORTALECER mira o mais forte entre os NÃO-apodrecidos. (A INVESTIDA
-    // — targetAllyFreeAttack — sai pelo portão estrito acima, 1.51.96.)
+    // (1.51.121 item 10, F-AI1) FORTALECER mira o mais FRACO entre os
+    // NÃO-apodrecidos — o +1 num P1 vale mais que num P2+ (espelho do
+    // offline use_ultimate, game_state.gd: o default targetAlly é o
+    // `_weakest`). (A INVESTIDA — targetAllyFreeAttack — sai pelo
+    // portão estrito acima, 1.51.96.)
     const field = pl.field || [];
     if (!field.length) return null;
     let idx = -1;
-    let best = -1;
+    let best = Infinity;
     field.forEach((c, i) => {
       if (!c) return;
       if (c.podridao || c.name === "APODRECIDA") return;
       const pw = c.currentPower ?? c.power ?? 0;
-      if (pw > best) {
+      if (pw < best) {
         best = pw;
         idx = i;
       }
@@ -1737,24 +1905,26 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     return { ...base, targetP: pool[0].p, targetI: pool[0].i };
   }
   if (ultType === "infinitePower") {
-    // S2-A09 (offline ai_brain.gd:84-85): FORÇA INFINITA vale com qualquer
-    // aliado em campo. (C5-05, rodada 9) o gate antigo exigia um aliado
-    // sem Crescimento — o offline usa e gasta o uso à toa; o motor
-    // aceita (validate só exige campo não vazio; o apply não faz nada
-    // de novo quando todos já têm Crescimento).
-    // (1.51.96 item 13a) a Força Infinita dá CRESCIMENTO (status) — num
-    // campo só de SILENCIADOS ela não faz nada; a IA guarda o uso.
-    if (!(pl.field || []).some((c) => c && !c.silenced))
+    // (1.51.121 itens 2 e 3, F-AI1) FORÇA INFINITA dá CRESCIMENTO
+    // (flag do motor: `foreverGrowth`) — só vale com um aliado SEM a
+    // flag (reaplicar em quem já tem é desperdício; a habilidade
+    // NATIVA Crescimento não conta) e só DEPOIS de invocar tudo (o
+    // portão de ordem vive no `_ultimateAllowed` do planejador — o
+    // pick aqui só confirma que há aliado sem a flag). (Item 15)
+    // silenciado PODE receber o status. (C5-05, rodada 9: o gate
+    // antigo de "aliado sem Crescimento" foi REVOGADO pelo item 2 —
+    // o offline passou a exigir o aliado sem o status.)
+    if (!(pl.field || []).some((c) => c && !c.foreverGrowth))
       return null;
     return { ...base, targetP: null, targetI: null };
   }
   if (ultType === "wallProtect") {
     // (1.51.120 Frente F) A GRANDE MURALHA — espelho da Força Infinita
-    // (offline ai_brain.gd): vale com qualquer aliado em campo. Num
-    // campo só de SILENCIADOS ela não faz nada; a IA guarda o uso.
+    // (offline ai_brain.gd): vale com qualquer aliado em campo.
+    // (1.51.121 item 15, F-AI1) silenciado PODE receber Muralha.
     // Sem o veto de fim de jogo da Força Infinita: a Muralha dá +1
     // imediato fora do turno, não precisa de rodadas para valer.
-    if (!(pl.field || []).some((c) => c && !c.silenced))
+    if (!(pl.field || []).some((c) => c))
       return null;
     return { ...base, targetP: null, targetI: null };
   }
@@ -1837,18 +2007,24 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
   if (ultType === "hook") {
     // PUXÃO (C5-02, decisão dela 17/11 ~06:04): espaço no próprio
     // campo + alvo P1/P2 — COM OU SEM Proteção (temporária ou
-    // permanente), não-apodrecida. Único critério: Poder 1 ou 2.
+    // permanente), não-apodrecida.
     // BARREIRA não bloqueia (offline, 1.51.65 T7).
     // (1.51.96 item 8) EXCETO envenenado: roubar um campeão com veneno
     // é ficar com um campeão que morre em 2 rodadas no próprio campo
     // — só vale com um P1/P2 LIMPO para roubar.
+    // (1.51.121 item 4) NUNCA puxar Poder 1: o alvo é SORTEADO pelo
+    // motor entre P1/P2, então o portão exige que o pool (P1/P2, sem
+    // apodrecida, sem enfeitiçado) não tenha NENHUM P1 e tenha um P2
+    // LIMPO (sem veneno) para roubar.
     if ((pl.field || []).length >= MAX_FIELD) return null;
     const hs = humanSeat(state, seat);
-    const ok = (state.players[hs]?.field || []).some((c) => c
+    const hookPool = (state.players[hs]?.field || []).filter((c) => c
       && [1, 2].includes(c.currentPower ?? c.power ?? 0)
       && !(c.podridao || c.name === "APODRECIDA")
-      && !c.poisoned
       && !(c.charme && c.charmeOriginalOwner === seat));
+    const ok = hookPool.length > 0
+      && hookPool.every((c) => (c.currentPower ?? c.power ?? 0) === 2)
+      && hookPool.some((c) => !c.poisoned);
     if (!ok) return null;
     return { ...base, targetP: null, targetI: null };
   }
@@ -1861,13 +2037,11 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     if (enemyFieldCount(state, seat) <= 0) return null;
     // (C5-01, rodada 9) o pick devolvia alvo nulo e o motor recusava
     // com TARGET_REQUIRED — espelha o auto_pick_uid offline
-    // (ultEnvenenar): o mais forte entre os adversários, menos o
-    // próprio enfeitiçado.
-    const foes = foesExcludingCharmed(state, seat)
-      .filter((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.poisoned);
-    if (!foes.length) return null;
-    foes.sort((a, b) => (b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0));
-    return { ...base, targetP: foes[0].p, targetI: foes[0].i };
+    // (ultEnvenenar), com a prioridade da Quimera (1.51.121 item 6,
+    // F-AI1): P3+ limpo, P2 com buffs, P2; nunca P1.
+    const pick = poisonPriorityPick(foesExcludingCharmed(state, seat));
+    if (!pick) return null;
+    return { ...base, targetP: pick.p, targetI: pick.i };
   }
   if (ultType === "vampirism") {
     // VAMPIRISMO: adversário P2+ E aliado não-apodrecida.
@@ -1987,8 +2161,9 @@ export function pickTalentByMode(state, seat, talents) {
   const hand = state.players[seat]?.hand || [];
   const byEffect = (t) => hand[t.handIdx]?.talentEffect;
   const allies = state.players[seat]?.field || [];
+  // (1.51.121 item 12, F-AI1) nem P1 com SEM HONRA natural.
   const hasP1Uncorrupted = allies.some((c) => c
-    && (c.currentPower ?? c.power ?? 0) === 1 && !c.corrupted);
+    && (c.currentPower ?? c.power ?? 0) === 1 && !c.corrupted && !c.corruptedNoHonor && !hasNaturalNoHonor(c));
   let first = null;
   let firstRemoval = null;
   let bestRemoval = null;

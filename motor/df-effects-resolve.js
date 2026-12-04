@@ -200,9 +200,8 @@ function findCardDef(name) {
 }
 /**
  * A-N2/A-N3 (offline _aplicar_morfose / _aplicar_urso, game_state.gd):
- * o morfo NÃO zera tudo. Transformar limpa só o conjunto da _aplicar_morfose
- * (silenciado, frozen/poison/burn, vulnerável, wall_buff, desafiante_buff,
- * fury, inspirar_buff); Ursificação limpa SÓ o silenciado. Nos DOIS modos
+ * (1.51.121 item 7) o morfo limpa TODOS os buffs e debuffs, nos dois
+ * modos (Transformar e Ursificação limpam o mesmo conjunto). Nos DOIS modos
  * a constante some (offline zera `constant`) — por isso a Muralha nativa
  * nunca regenera (muralhaNativa=false) e os campos de IMITAR morrem com
  * o original (o imitador morfado não nega PV nem vinga mais). Os buffs
@@ -211,7 +210,8 @@ function findCardDef(name) {
  * da ação subtrairia o buff velho do Poder novo; o recalc re-adiciona o
  * que ainda vale (ex.: INSPIRAR de fonte adjacente). BARREIRA, Proteção,
  * PRISÃO, Charme, freeAttack, Crescimento, Sobrepujar e Corrompido
- * SOBREVIVEM ao morfo nos dois modos (o offline não os toca).
+ * NÃO sobrevivem mais ao morfo (1.51.121 item 7): a transformação
+ * limpa TODOS os buffs e debuffs (espelho do offline).
  */
 function clearMorphStatuses(c, mode) {
     if (!c)
@@ -249,9 +249,30 @@ function clearMorphStatuses(c, mode) {
     c.wallBuffSnapshot = 0;
     c.inspirarBuff = 0;
     c.desafianteAtivo = false;
-    if (mode === "urso")
-        return;
-    // Só Transformar (morfose) limpa o resto.
+    // (1.51.121 item 7) TRANSFORMAÇÃO LIMPA TUDO: após qualquer
+    // transformação o campeão perde TODOS os buffs e debuffs, nos dois
+    // modos (espelho do offline _aplicar_morfose/_aplicar_urso). Os
+    // ganhos de Poder já embutidos (Fúria, Crescimento) ficam dentro
+    // do Poder atual, como no offline — só os contadores/flags somem.
+    // O recalc do fim da ação re-adiciona só o que ainda vale (ex.:
+    // INSPIRAR de fonte adjacente).
+    c.shielded = false;
+    c.shieldedTurns = 0;
+    c.shieldedPermanent = false;
+    c.barrier = false;
+    c.barrierTurns = 0;
+    c.barrierPermanent = false;
+    c.prisaoPrismatica = false;
+    c.charme = false;
+    c.charmeTurns = 0;
+    c.charmeOriginalOwner = undefined;
+    c.freeAttack = false;
+    c.crescimento = false;
+    c.foreverGrowth = false;
+    c.tecnicasSobrepujar = false;
+    c.tecnicasSobrepujarTurns = 0;
+    c.corruptedNoHonor = false;
+    c.inspiracao = false;
     c.frozen = false;
     c.frozenTurns = 0;
     c.poisoned = false;
@@ -711,11 +732,8 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
             const ally = state.players[casterIdx]?.field?.[ti];
             if (!ally)
                 break;
-            // (1.51.96 item 13a) SILENCIADO não recebe outros status —
-            // nem CORROMPER. A validação (validateAbilityTarget) já recusa
-            // o alvo antes; isto é defesa em profundidade.
-            if (ally.silenced)
-                break;
+            // (1.51.121 item 15) SILENCIADO PODE receber status —
+            // nem CORROMPER é mais vetado (revoga 1.51.96 item 13a).
             const abilityName = String(ally.mimicAbilityName || ally.abilityName || "");
             const nativeNoHonor = ally.onDestroy === "noHonor"
                 || ally.mimicOnDestroy === "noHonor"
@@ -1112,11 +1130,8 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
             state.players[casterIdx].field.forEach((ally, i) => {
                 if (!ally || i === fieldIdx)
                     return;
-                // (1.51.96 item 13a) SILENCIADO não recebe FÚRIA
-                // (grantFuryStacks também barra; aqui o aliado nem
-                // entra na lista `applied`).
-                if (ally.silenced)
-                    return;
+                // (1.51.121 item 15) SILENCIADO PODE receber FÚRIA
+                // (revoga 1.51.96 item 13a).
                 R()?.grantFuryStacks?.(ally, 1);
                 applied.push({
                     p: casterIdx,
@@ -1140,8 +1155,8 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
         case "guardiao": {
             const picks = [];
             state.players[casterIdx].field.forEach((c, i) => {
-                // (1.51.96 item 13a) SILENCIADO não recebe PROTEÇÃO.
-                if (i !== fieldIdx && c && !c.silenced)
+                // (1.51.121 item 15) SILENCIADO PODE receber PROTEÇÃO.
+                if (i !== fieldIdx && c)
                     picks.push(i);
             });
             const names = [];
@@ -1169,9 +1184,7 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
             state.players[casterIdx].field.forEach((ally, i) => {
                 if (!ally || i === fieldIdx)
                     return;
-                // (1.51.96 item 13a) SILENCIADO não recebe SOBREPUJAR.
-                if (ally.silenced)
-                    return;
+                // (1.51.121 item 15) SILENCIADO PODE receber SOBREPUJAR.
                 ally.tecnicasSobrepujar = true;
                 ally.tecnicasSobrepujarTurns = Math.max(ally.tecnicasSobrepujarTurns ?? 0, 2);
                 applied.push({
@@ -1208,8 +1221,12 @@ function applyOnEnterImpl(state, casterIdx, fieldIdx, resolution = {}) {
             // 1.51.45 item 4): sorteio PONDERADO — a fonte (a própria
             // ROLETA, em casterIdx/fieldIdx) tem peso 0,5 vs 1,0 dos
             // demais; a vítima continua podendo ser qualquer campeão.
+            // (1.51.121 item 13) vantagem de quem usa: os demais
+            // campeões do USUÁRIO pesam 0,75 (antes 1,0) — num 3x3,
+            // P(próprio destruído) cai de 45,5% para 40,0% e
+            // P(adversário destruído, +1 PV) sobe de 54,5% para 60,0%.
             const sourceUid = state.players[casterIdx]?.field?.[fieldIdx]?.uid;
-            const weightOf = (c) => (c.uid === sourceUid ? 0.5 : 1.0);
+            const weightOf = (c) => (c.uid === sourceUid ? 0.5 : (c.p === casterIdx ? 0.75 : 1.0));
             let totalWeight = 0;
             for (const c of candidates)
                 totalWeight += weightOf(c);
@@ -2042,10 +2059,8 @@ function applyTalentTarget(state, pIdx, targetP, targetI, extra) {
             // C-A12 (offline _apply_investida_talento): a mira exclui
             // CANSADOS — a rejeição deixa o talento ATIVO (o jogador
             // escolhe outro alvo; a carta não é perdida nem consumida).
-            // (1.51.96 item 13a) SILENCIADO não recebe INVESTIDA — mesma
-            // rejeição, sem consumir o talento.
-            if (target.silenced)
-                return { ok: false, state, events, error: "SILENCED_TARGET" };
+            // (1.51.121 item 15) SILENCIADO PODE receber INVESTIDA
+            // (revoga 1.51.96 item 13a) — só CANSADO rejeita o alvo.
             if (target.tapped)
                 return { ok: false, state, events, error: "TIRED_TARGET" };
             target.constantEffect = "investida";
@@ -2139,11 +2154,8 @@ function applyTalentTarget(state, pIdx, targetP, targetI, extra) {
         case "corromperTalento": {
             if (tp !== pIdx)
                 return { ok: false, state, events, error: "ALLY_ONLY" };
-            // (1.51.96 item 13a) SILENCIADO não recebe CORROMPER — a
-            // rejeição deixa o talento ATIVO (o jogador escolhe outro
-            // alvo; a carta não é perdida nem consumida).
-            if (target.silenced)
-                return { ok: false, state, events, error: "SILENCED_TARGET" };
+            // (1.51.121 item 15) SILENCIADO PODE receber CORROMPER
+            // (revoga 1.51.96 item 13a).
             const abilityName = String(target.mimicAbilityName || target.abilityName || "");
             const nativeNoHonor = target.onDestroy === "noHonor"
                 || target.mimicOnDestroy === "noHonor"
@@ -2359,9 +2371,7 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
             (pl.field || []).forEach((ally, i) => {
                 if (!ally)
                     return;
-                // (1.51.96 item 13a) SILENCIADO não recebe FÚRIA.
-                if (ally.silenced)
-                    return;
+                // (1.51.121 item 15) SILENCIADO PODE receber FÚRIA.
                 R()?.grantFuryStacks?.(ally, 1);
                 applied.push({
                     p: pIdx, i, name: ally.name,
@@ -2380,9 +2390,7 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
             (pl.field || []).forEach((ally, i) => {
                 if (!ally)
                     return;
-                // (1.51.96 item 13a) SILENCIADO não recebe SOBREPUJAR.
-                if (ally.silenced)
-                    return;
+                // (1.51.121 item 15) SILENCIADO PODE receber SOBREPUJAR.
                 ally.tecnicasSobrepujar = true;
                 ally.tecnicasSobrepujarTurns = Math.max(ally.tecnicasSobrepujarTurns ?? 0, 2);
                 applied.push({ p: pIdx, i, name: ally.name, uid: ally.uid });
@@ -2439,8 +2447,8 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
             // (barrierPermanent) nunca é tocada.
             const field = pl.field || [];
             for (const c of field) {
-                // (1.51.96 item 13a) SILENCIADO não recebe BARREIRA.
-                if (c && !c.barrierPermanent && !c.silenced) {
+                // (1.51.121 item 15) SILENCIADO PODE receber BARREIRA.
+                if (c && !c.barrierPermanent) {
                     c.barrier = true;
                     c.barrierTurns = Math.max(c.barrierTurns || 0, 2);
                 }

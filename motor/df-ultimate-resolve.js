@@ -58,13 +58,14 @@ function isPower1Champ(c) {
     return !!c && (c.currentPower ?? c.power) === 1;
 }
 /** (1.51.108 item 13) Quem pode receber a PROTEÇÃO do Bastion: qualquer
- * campeão do campo do dono — menos a apodrecida (não é campeão), menos o
- * SILENCIADO (1.51.96 item 13a: não recebe outros status) e menos quem
- * já tem Proteção permanente. Quem já tem Proteção temporária continua
- * no pool (renova). Espelho do offline (game_state.gd shield_pool). */
+ * campeão do campo do dono — menos a apodrecida (não é campeão) e menos
+ * quem já tem Proteção permanente. (1.51.121 item 15) SILENCIADO PODE
+ * receber Proteção (revoga 1.51.96 item 13a). Quem já tem Proteção
+ * temporária continua no pool (renova). Espelho do offline
+ * (game_state.gd shield_pool). */
 function canGainShield(c) {
     return !!c && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
-        && !c.silenced && !c.shieldedPermanent && c.shieldedTurns !== -1;
+        && !c.shieldedPermanent && c.shieldedTurns !== -1;
 }
 /** Tristana (Reutilização): aliado com Instantânea que teria efeito válido se entrasse agora. */
 export function canReuseInstant(state, pid, fieldIdx) {
@@ -604,10 +605,9 @@ export function validateUltimatePlay(state, action) {
                 // URSO PESADO / Pesado Demais / Prisão NÃO são vetos aqui
                 // (C-M34); CONGELADO também não (S2-B18 — não
                 // reintroduzir).
-                // (1.51.96 item 13a) SILENCIADO não recebe INVESTIDA
-                // (espelho do offline _status_target_ok "ultInvestida"
-                // e do pool ultInvestida, game_state.gd:2222/2422).
-                if (t.podridao || t.name === "APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped || t.silenced)
+                // (1.51.121 item 15) SILENCIADO PODE receber INVESTIDA
+                // (revoga 1.51.96 item 13a).
+                if (t.podridao || t.name === "APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped)
                     return { ok: false, code: "INVALID_TARGET" };
             }
             if (ut === "potion" && !allyCanGainPower(field[ti]))
@@ -1091,11 +1091,8 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
         }
         case "infinitePower": {
             pl.field.forEach((c, i) => {
-                // (1.51.96 item 13a) SILENCIADO não recebe CRESCIMENTO
-                // (espelho do offline use_ultimate "infinitePower",
-                // game_state.gd:1785-1795).
-                if (c.silenced)
-                    return;
+                // (1.51.121 item 15) SILENCIADO PODE receber CRESCIMENTO
+                // (revoga 1.51.96 item 13a).
                 if (allyCanGainPower(c) && !c.foreverGrowth) {
                     c.foreverGrowth = true;
                     events.push({ type: "FOREVER_GROWTH", targetP: pid, targetI: i });
@@ -1112,9 +1109,9 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             for (const c of pl.field) {
                 if (!c || c.wallBuff)
                     continue;
-                // SILENCIADO não recebe outros status (1.51.96
-                // item 13a); apodrecida nunca ganha status.
-                if (c.silenced || !allyCanGainPower(c))
+                // (1.51.121 item 15) SILENCIADO PODE receber Muralha
+                // (revoga 1.51.96 item 13a); apodrecida nunca ganha status.
+                if (!allyCanGainPower(c))
                     continue;
                 c.wallBuff = true;
                 c.wallUlt = true;

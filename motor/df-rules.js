@@ -127,11 +127,10 @@ function recalcInspirar(state) {
                 return;
             let target = 0;
             const apodrecida = !!(c.podridao || c.name === "APODRECIDA" || c.talentEffect === "apodrecidaDescarte");
-            // (1.51.96 item 13a) SILENCIADO não recebe outros status — nem
-            // o INSPIRAR do vizinho (espelho do offline _recalc_constants,
-            // game_state.gd:2175). A fonte silenciada já não buffa
-            // (hasInspirar); aqui é o VIZINHO que não recebe.
-            if (!apodrecida && !c.inspirarBroken && !c.silenced) {
+            // (1.51.121 item 15) SILENCIADO PODE receber INSPIRAR do
+            // vizinho (revoga 1.51.96 item 13a). A fonte silenciada já
+            // não buffa (hasInspirar); aqui é o VIZINHO que recebe.
+            if (!apodrecida && !c.inspirarBroken) {
                 for (const j of [i - 1, i + 1]) {
                     if (j >= 0 && j < field.length && hasInspirar(field[j]))
                         target += 1;
@@ -403,11 +402,9 @@ function grantFuryStacks(champ, amount = 1, rounds = 1) {
     // dá Fúria a ela.
     if (champ.podridao || champ.name === "APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
         return 0;
-    // (1.51.96 item 13a) SILENCIADO não recebe outros status — nem FÚRIA
-    // (espelho do offline _apply_furia_now, game_state.gd:4000). Central:
-    // cobre o GRITO (habilidade e talento), a FÚRIA em si e a do LEGADO.
-    if (champ.silenced)
-        return 0;
+    // (1.51.121 item 15) SILENCIADO PODE receber FÚRIA (revoga 1.51.96
+    // item 13a). Central: cobre o GRITO (habilidade e talento), a
+    // FÚRIA em si e a do LEGADO.
     const add = Math.max(0, Math.floor(amount));
     champ.furyStacks = getFuryStacks(champ) + add;
     champ.fury = champ.furyStacks > 0;
@@ -505,11 +502,8 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
             const ally = state.players[target.p]?.field?.[target.i];
             if (!ally)
                 continue;
-            // (1.51.96 item 13a) SILENCIADO não recebe FÚRIA — a guarda
-            // central (grantFuryStacks) já barra o ganho; aqui o aliado
-            // nem entra na lista `applied` (o evento não pode mentir).
-            if (ally.silenced)
-                continue;
+            // (1.51.121 item 15) SILENCIADO PODE receber FÚRIA
+            // (revoga 1.51.96 item 13a).
             grantFuryStacks(ally, 1);
             applied.push({
                 ...target,
@@ -840,10 +834,9 @@ function validateAbilityTarget(state, casterIdx, fieldIdx, targetP, targetI) {
                 return { ok: false, code: "INVALID_TARGET" };
             return { ok: true };
         case "corromper":
-            // (1.51.96 item 13a) SILENCIADO não recebe outros status —
-            // nem CORROMPER (espelho do offline _status_target_ok e
-            // _apply_corromper, game_state.gd:2222/4187).
-            if (!isAlly || target.silenced)
+            // (1.51.121 item 15) SILENCIADO PODE receber CORROMPER
+            // (revoga 1.51.96 item 13a).
+            if (!isAlly)
                 return { ok: false, code: "INVALID_TARGET" };
             return { ok: true };
         case "imitar":
@@ -1670,7 +1663,10 @@ function applyWallBonusOnTurnEnd(state, endingPIdx) {
         (state.players[ep]?.field || []).forEach((c) => {
             if (!c)
                 return;
-            if ((hasMuralhaNativa(c) || (c.wallUlt && !c.silenced)) && !c.wallBuff && wallSummonerP(c, ep) === endingPIdx) {
+            // (1.51.121 item 15) a Muralha da ultimate vale mesmo
+            // silenciado (revoga 1.51.96 item 13a; o offline
+            // _recalc_constants não veta wallUlt por silêncio).
+            if ((hasMuralhaNativa(c) || c.wallUlt) && !c.wallBuff && wallSummonerP(c, ep) === endingPIdx) {
                 c.wallBuff = true;
                 c.wallBuffApplied = false;
                 c.wallBuffSnapshot = null;
