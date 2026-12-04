@@ -12,6 +12,8 @@ export const START_HERO_ID = "euravia";
 /** Heróis por nível; os demais níveis (2–200) dão moedas: 10 até 62, 15 de 63 em diante. */
 // (1.51.120 Frente F) Alexander no 35; todos a partir do 35 andam +3
 // (paladino 35→38, tristana 38→41, ..., jekiro 62→65).
+// (1.51.121 Frente H) Zero no 38 e Chapeuzinho no 41; todos a partir
+// do 38 andam +6 (paladino 38→44, tristana 41→47, ..., jekiro 65→71).
 const HERO_LEVELS = {
   1: "euravia",
   5: "ironGuard",
@@ -25,16 +27,18 @@ const HERO_LEVELS = {
   29: "diablos",
   32: "hercules",
   35: "alexander",
-  38: "paladino",
-  41: "tristana",
-  44: "tecnomago",
-  47: "sinistrela",
-  50: "alquimista",
-  53: "estrelar",
-  56: "gancho",
-  59: "valmont",
-  62: "sangueDragao",
-  65: "jekiro",
+  38: "zero",
+  41: "chapeuzinho",
+  44: "paladino",
+  47: "tristana",
+  50: "tecnomago",
+  53: "sinistrela",
+  56: "alquimista",
+  59: "estrelar",
+  62: "gancho",
+  65: "valmont",
+  68: "sangueDragao",
+  71: "jekiro",
 };
 
 export const JOURNEY_MAX_LEVEL = 200;

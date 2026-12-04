@@ -228,6 +228,10 @@ function clearMorphStatuses(c, mode) {
     c.mimicConstantEffect = null;
     c.mimicChainPending = false;
     c.silenced = false;
+    // (1.51.121 Frente H) o Monstrengo perde o flag de expiração ao
+    // ser transformado de novo (item 7: a nova forma não expira).
+    c.monstrengo = false;
+    c.monstrengoOwner = -1;
     // U-A01 (rodada 3): no modo "urso" o Poder novo DERIVA do Poder atual
     // (replacedPower + 2 — os buffs já estão dentro dele). Subtrair os
     // buffs ANTES de zerar, senão o recalc re-adiciona o INSPIRAR e o
@@ -2866,6 +2870,7 @@ const DfEffectsResolve = {
     isApodrecidaCard,
     makeApodrecidaInstance,
     swapFieldChamps,
+    applyTokenTransform,
     inferConstantOnDestroy,
     hasRessuscitarTarget,
     restoreChampionFromDef,

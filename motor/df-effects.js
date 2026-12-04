@@ -132,6 +132,12 @@ function applyTalentDiscard(state, pIdx) {
     return resolveApi()?.applyTalentDiscard?.(state, pIdx)
         || { ok: false, state, events: [], error: "NO_TALENT_DISCARD_RESOLVE" };
 }
+// (1.51.121 Frente H) Morfo compartilhado (Bichinho/Chefão/Urso/
+// Monstrengo): delega para DfEffectsResolve.applyTokenTransform,
+// onde vive a limpeza do item 7.
+function applyTokenTransform(target, tokenDef, newPower, mode) {
+    return resolveApi()?.applyTokenTransform?.(target, tokenDef, newPower, mode);
+}
 // Lote F — Bloco 2 (C-A07/C-A08): split planejar/aplicar das reduções
 // (RAIO/CHUVA) e descarte de talento sem custo (CONTRAMÁGICA na IA).
 // Mesmo padrão dos wrappers acima: delegam ao DfEffectsResolve.
@@ -222,6 +228,7 @@ const DfEffects = {
     applyTalentTarget,
     applyTalentAuto,
     applyTalentDiscard,
+    applyTokenTransform,
     applyPlannedReduction,
     finishRaioDuplo,
     finishChuvaDeCometas,

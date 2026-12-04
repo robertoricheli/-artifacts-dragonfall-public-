@@ -27,11 +27,13 @@ export function getMaxUltimateUses(heroId) {
         "thor", "iceWitch", "hercules", "diablos",
         "caspian", "alexander", "galick",
     ]);
+    // (1.51.121 Frente H) Zero e Chapeuzinho: 3 usos (padrão da maioria;
+    // o da Chapeuzinho é o padrão assumido, a confirmar com o Roberto).
     const three = new Set([
         "princesaSlime", "ironGuard", "jekiro", "sangueDragao", "gancho",
         "paladino", "alquimista", "valmont", "tecnomago",
         "quimera", "sinistrela", "estrelar",
-        "tristana",
+        "tristana", "zero", "chapeuzinho",
     ]);
     if (five.has(heroId))
         return 5;
@@ -690,6 +692,34 @@ export function validateUltimatePlay(state, action) {
             if (!state.players.some((pl2) => (pl2.field?.length ?? 0) > 0))
                 return { ok: false, code: "NO_TARGETS" };
             break;
+        case "evilExperiment": {
+            // (1.51.121 Frente H) EXPERIMENTO MALÉFICO: só aliado P1
+            // não-apodrecido (allyCanGainPower já exclui apodrecida,
+            // C-A20); sem P1 o uso é preservado (NO_VALID_ALLY).
+            if (!field.some((c) => c && isPower1Champ(c) && allyCanGainPower(c)))
+                return { ok: false, code: "NO_VALID_ALLY" };
+            if (tp == null || ti == null)
+                return { ok: false, code: "TARGET_REQUIRED" };
+            if (tp !== pid || !field[ti] || !isPower1Champ(field[ti]) || !allyCanGainPower(field[ti]))
+                return { ok: false, code: "INVALID_TARGET" };
+            break;
+        }
+        case "hammerSmash": {
+            // (1.51.121 Frente H) ESMAGAR: só adversário P3+ (Poder
+            // ATUAL, com buffs); sem P3+ o uso é preservado
+            // (NO_TARGETS). A Barreira NÃO veta aqui (o apply emite
+            // BARRIER_BLOCKED, como a Bomba).
+            if (!state.players.some((pl2, i) => i !== pid && (pl2.field || []).some((c) => c && ((c.currentPower ?? 0) >= 3))))
+                return { ok: false, code: "NO_TARGETS" };
+            if (tp == null || ti == null)
+                return { ok: false, code: "TARGET_REQUIRED" };
+            if (tp === pid || !state.players[tp]?.field?.[ti])
+                return { ok: false, code: "INVALID_TARGET" };
+            const ht = state.players[tp].field[ti];
+            if ((ht.currentPower ?? 0) < 3 || isOwnCharmed(ht, pid))
+                return { ok: false, code: "INVALID_TARGET" };
+            break;
+        }
         default:
             break;
     }
@@ -1149,6 +1179,51 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
                 }
             }
             events.push({ type: "COMET_STARFALL", playerId: pid });
+            break;
+        }
+        case "evilExperiment": {
+            // (1.51.121 Frente H) EXPERIMENTO MALÉFICO: o aliado P1
+            // ganha +2 e SE TRANSFORMA no Monstrengo (Poder 3) pelo
+            // caminho compartilhado de morfo (DfEffects.
+            // applyTokenTransform) — o item 7 (limpeza de
+            // buffs/debuffs) vale automaticamente. Sem o delegate
+            // (motor sem DfEffects ligado), falha sem gastar o uso
+            // (estado original, como o NO_SWAP_TARGET).
+            const fx = globalThis.DfEffects;
+            const def = data().monstrengoTokenDef();
+            if (!fx?.applyTokenTransform || !def) {
+                return { ok: false, state, events: [], error: "NO_TRANSFORM" };
+            }
+            const t = next.players[pid].field[ti];
+            const origName = t.name;
+            const origPower = t.currentPower ?? 0;
+            fx.applyTokenTransform(t, def, 3);
+            t.hidden = false;
+            t.monstrengo = true;
+            t.monstrengoOwner = pid;
+            events.push({ type: "MONSTRENGO_TRANSFORM", casterIdx: pid, targetP: pid, targetI: ti, origName, origPower, newPower: 3, visual: "ult_experimento" });
+            break;
+        }
+        case "hammerSmash": {
+            // (1.51.121 Frente H) ESMAGAR: 1 s após a animação o alvo
+            // perde 2 de Poder (3 se P5+ no momento do resolve). A
+            // Barreira bloqueia (BARRIER_BLOCKED, como a Bomba); com
+            // skipPower (PROTEÇÃO DIVINA) a redução nem é tentada.
+            // Se zerar, o PV segue a regra normal (diferente do
+            // Monstrengo, que nunca dá PV).
+            const t = next.players[tp].field[ti];
+            const ultBefore = t.currentPower ?? 0;
+            const dmg = ultBefore >= 5 ? 3 : 2;
+            if (!skipPower) {
+                const ultRes = reducePower(t, dmg, { ownerP: tp, currentP: next.currentPlayer });
+                if (ultRes?.blockedByBarrier) {
+                    events.push({ type: "BARRIER_BLOCKED", targetP: tp, targetI: ti, source: "hammerSmash", visual: "barrier_block" });
+                    break;
+                }
+            }
+            events.push({ type: "HAMMER_SMASH", targetP: tp, targetI: ti, amount: dmg, card: t.name, visual: "ult_esmagar" });
+            if (t.currentPower <= 0 && ultBefore > 0)
+                destroyChampion(next, tp, ti, pid, { reason: "hammerSmash" }, events, rng);
             break;
         }
         default:

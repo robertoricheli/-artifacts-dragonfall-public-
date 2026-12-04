@@ -1958,6 +1958,16 @@ function _ultimateAllowed(state, pi, hasSummonNow = false) {
       // (1.51.120 Frente D) MAGIA NEGRA do Galick: as 4 magias sempre
       // se aplicam no adversário — sem portão.
       return true;
+    case "evilExperiment":
+      // (1.51.121 Frente H) EXPERIMENTO MALÉFICO (Zero): só com
+      // aliado P1 não-apodrecido em campo, e só depois das invocações
+      // (hasSummonNow = ainda há invocação boa para fazer).
+      return (p.field || []).some((c) => c && powerOf(c) === 1 && !isApodrecida(c))
+        && !hasSummonNow;
+    case "hammerSmash":
+      // (1.51.121 Frente H) ESMAGAR (Chapeuzinho): qualquer
+      // adversário P3+ (Poder atual) — o alvo é o maior Poder.
+      return foes.some((c) => powerOf(c) >= 3);
     default:
       return false;
   }

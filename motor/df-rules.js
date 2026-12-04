@@ -244,6 +244,11 @@ function bounceChampionToHand(state, ownerP, fieldIdx) {
     champ.charmeOriginalOwner = -1;
     champ.prisaoPrismatica = false;
     champ.urso_pesado = false;
+    // (1.51.121 Frente H) voltar à mão limpa a expiração do
+    // Monstrengo (a carta volta como MONSTRENGO P3, sem expirar
+    // de novo — precedente do Bichinho).
+    champ.monstrengo = false;
+    champ.monstrengoOwner = -1;
     champ.desafianteAtivo = false;
     champ.desafianteBuff = 0;
     champ.desafianteBroken = false; // (1.51.108 F) voltar à mão limpa a quebra, igual ao inspirarBroken
@@ -2000,6 +2005,19 @@ function expireApodrecidas(state, now = Date.now()) {
     return events;
 }
 function runTurnMaintenance(state, pIdx, limits = LIMITS) {
+    // (1.51.121 Frente H) EXPERIMENTO REJEITADO: o Monstrengo é
+    // destruído quando o turno VOLTA para quem usou a ultimate —
+    // SEM PV para o adversário (espelho do offline start_turn).
+    // Antes de tudo: não conta para o PV passivo nem sofre ticks.
+    const monstrengoDestroyed = [];
+    const mField = state.players[pIdx]?.field || [];
+    for (let i = mField.length - 1; i >= 0; i--) {
+        const c = mField[i];
+        if (c && c.monstrengo && (c.monstrengoOwner ?? -1) === pIdx) {
+            const ch = discardChampionAt(state, pIdx, i);
+            if (ch) monstrengoDestroyed.push({ p: pIdx, i, name: ch.name, uid: ch.uid });
+        }
+    }
     const status = applyTurnStartStatusTicks(state, pIdx);
     const powerChanges = applyMaintenanceCounters(state, pIdx) || [];
     const plan = computeMaintenancePlan(state, pIdx);
@@ -2051,6 +2069,7 @@ function runTurnMaintenance(state, pIdx, limits = LIMITS) {
     return {
         plan,
         poisonDestroyed,
+        monstrengoDestroyed,
         returned,
         charmedReturned,
         holesExpired: 0,

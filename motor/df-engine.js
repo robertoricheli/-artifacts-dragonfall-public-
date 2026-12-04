@@ -727,6 +727,12 @@ export function applyAction(state, action, ctx = {}) {
                 // C-A22: `by` é o ENVENENADOR (killerP), não a vítima.
                 events.push({ type: "POISON_KILL", ...k, by: k.killerP ?? nextPid });
             });
+            // (1.51.121 Frente H) Experimento Rejeitado: o Monstrengo
+            // expirado é anunciado ao motor (SEM PV para o adversário).
+            if (Array.isArray(maint.monstrengoDestroyed)) {
+                for (const k of maint.monstrengoDestroyed)
+                    events.push({ type: "MONSTRENGO_EXPIRED", ...k, by: nextPid });
+            }
             if (Array.isArray(maint.powerChanges)) {
                 for (const ch of maint.powerChanges) {
                     if (ch?.targetP == null || ch?.targetI == null)

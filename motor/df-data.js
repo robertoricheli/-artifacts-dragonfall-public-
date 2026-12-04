@@ -75,7 +75,13 @@ const heroDefs = [
         ultimateType: 'blackMagic' },
     { id: 'sakura', name: 'Sakura', emoji: '🌸', image: 'heroes/sakura.png', ultimateName: 'Criatura Mágica',
         ultimateDesc: 'Invoca uma criatura mágica aleatória no seu campo como ação livre. Até 5 usos.',
-        ultimateType: 'summonMagicCreature' }
+        ultimateType: 'summonMagicCreature' },
+    { id: 'zero', name: 'Zero', emoji: '🔬', image: 'heroes/zero.png', ultimateName: 'Experimento Maléfico',
+        ultimateDesc: 'Escolha um Campeão aliado de Poder 1. Ele ganha +2 de Poder e se transforma no Monstrengo (Poder 3). Até 3 usos.',
+        ultimateType: 'evilExperiment' },
+    { id: 'chapeuzinho', name: 'Chapeuzinho', emoji: '🔨', image: 'heroes/chapeuzinho.png', ultimateName: 'Esmagar',
+        ultimateDesc: 'Escolha um Campeão adversário de Poder 3 ou mais. Ele perde 2 pontos de Poder (3 se tiver Poder 5 ou mais). Até 3 usos.',
+        ultimateType: 'hammerSmash' }
 ];
 const cardDefs = [
     { name: "CAVALEIRO DA NOITE", power: 1, category: "champion", abilityType: "constant", abilityName: "Sem Honra",
@@ -649,6 +655,17 @@ const cubicDragonDef = { name: "DRAGÃO AZUL", power: 2, category: "champion", a
     abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
     onDestroy: null, onEnter: null, composedFace: true };
 ;
+// (1.51.121 Frente H) Monstrengo: SÓ existe via ultimate "Experimento
+// Maléfico" do Zero — nunca em cardDefs (não entra em decks, mercado
+// ou sorteios de carta). Sempre Poder 3; habilidade "Experimento
+// Rejeitado": destruído quando o turno volta para quem usou a
+// ultimate, SEM dar PV ao adversário (a expiração vive em
+// DfRules.runTurnMaintenance, flags monstrengo/monstrengoOwner).
+const monstrengoDef = { name: "MONSTRENGO", power: 3, category: "champion", abilityType: "constant",
+    abilityName: "Experimento Rejeitado",
+    abilityDesc: "Após uma rodada, esse campeão é destruído.",
+    onDestroy: null, onEnter: null, composedFace: true };
+;
 // (1.51.120 Frente B) Criaturas da Sakura: SÓ existem via ultimate
 // "Criatura Mágica" — nunca em cardDefs (não entram em decks, mercado
 // ou sorteios de carta). NÃO passar por resolveCardName: o mapa de
@@ -678,6 +695,7 @@ const DfData = {
     cardDefs,
     babyDragonDef,
     cubicDragonDef,
+    monstrengoDef,
     sakuraCreatureDefs,
     /** Renomes de carta: baralhos antigos. */
     cardRenameMap: Object.freeze({
@@ -726,6 +744,11 @@ const DfData = {
         // (1.51.120 Frente B) Busca DIRETA, sem resolveCardName
         // (ver comentário em sakuraCreatureDefs).
         return sakuraCreatureDefs.find((d) => d.name === name) || null;
+    },
+    monstrengoTokenDef() {
+        // (1.51.121 Frente H) O Monstrengo é único (sem sorteio) —
+        // devolve sempre a mesma definição.
+        return monstrengoDef;
     },
 };
 export { DfData };

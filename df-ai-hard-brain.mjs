@@ -2083,6 +2083,26 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     if (!ok) return null;
     return { ...base, targetP: null, targetI: null };
   }
+  if (ultType === "evilExperiment") {
+    // (1.51.121 Frente H) EXPERIMENTO MALÉFICO (Zero): só com aliado
+    // P1 não-apodrecido em campo, e só no fim do turno (depois das
+    // invocações — espelho do offline _best_summon vazio).
+    if (!forceEndOfTurn) return null;
+    const idx = (pl.field || []).findIndex((c) => c && (c.currentPower ?? c.power ?? 0) === 1
+      && !(c.podridao || c.name === "APODRECIDA"));
+    if (idx < 0) return null;
+    return { ...base, targetP: seat, targetI: idx };
+  }
+  if (ultType === "hammerSmash") {
+    // (1.51.121 Frente H) ESMAGAR (Chapeuzinho): o maior Poder P3+
+    // do adversário (P5+ sai na frente sozinho, -3) — política
+    // simples, sem o portão "abate por ataque" do offline.
+    const foes = foesExcludingCharmed(state, seat);
+    const pool = foes.filter((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 3);
+    if (!pool.length) return null;
+    pool.sort((a, b) => ((b.c.currentPower ?? b.c.power ?? 0) - (a.c.currentPower ?? a.c.power ?? 0)));
+    return { ...base, targetP: pool[0].p, targetI: pool[0].i };
+  }
   // Os dois tipos mortos (C-B01): nenhum dos 21 heróis (df-data.js:5-66) tem
   // esses tipos e o offline também não tem ramo — removidos do catch-all.
   return null;
