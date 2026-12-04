@@ -1,5 +1,5 @@
 import { DfProtocol, validateActionShape } from "./df-protocol.js";
-import { validateUltimatePlay, applyUltimatePlay } from "./df-ultimate-resolve.js";
+import { validateUltimatePlay, applyUltimatePlay, validateUltimateChoice, applyUltimateChoice } from "./df-ultimate-resolve.js";
 let motorContext = globalThis;
 function motorGlobal() {
     return motorContext;
@@ -165,7 +165,9 @@ export function validateAction(state, action, ctx = {}) {
                 return { ok: false, code: "NOT_TALENT" };
             const pl = state.players[pid];
             // Custo por carta (manual §9.1): talento Custo 0 vale com 0 ações.
-            const talentCost = R.talentPlayCost?.(handCard)
+            // (1.51.120 Frente C) COMANDO: o custo efetivo já vem com -1.
+            const talentCost = R.effectiveTalentPlayCost?.(state, pid, handCard)
+                ?? R.talentPlayCost?.(handCard)
                 ?? handCard.currentPower
                 ?? handCard.power
                 ?? 0;
@@ -192,6 +194,9 @@ export function validateAction(state, action, ctx = {}) {
         }
         case T.ULTIMATE_PLAY:
             return validateUltimatePlay(state, a);
+        case T.ULTIMATE_CHOICE:
+            // (1.51.120 Frente D) MAGIA NEGRA, passo 2.
+            return validateUltimateChoice(state, a);
         case T.FIELD_COMMIT: {
             // Frente 1 (GRAVE 1, 2026-11-24): FIELD_COMMIT FECHADO — nenhum
             // cliente legítimo envia este tipo (só o motor o tratava e um
@@ -505,8 +510,12 @@ export function applyAction(state, action, ctx = {}) {
                     : R.defaultSummonInsertIndex(field.length);
                 field.splice(Math.min(insertIdx, field.length), 0, champ);
             }
+            // (1.51.120 Frente C) COMANDO: cobra o custo EFETIVO (com -1)
+            // e a PRIMEIRA invocação consome o desconto — mesmo a ritual,
+            // que entra com freeAction e custo 0.
             if (!a.freeAction)
-                p.actions = p.actions - R.championSummonCost(card);
+                p.actions = p.actions - (R.effectiveChampionSummonCost?.(next, pid, card) ?? R.championSummonCost(card));
+            R.consumeCommandDiscount?.(next, pid);
             const fIdx = field.indexOf(champ);
             // C-A02: uma NOVA fonte de INSPIRAR entrando limpa o bloqueio dos
             // vizinhos DELA (offline _clear_inspirar_broken); o recalc no fim
@@ -704,6 +713,9 @@ export function applyAction(state, action, ctx = {}) {
                 R.applyWallBonusOnTurnEnd(next, pid);
             }
             const count = next.playersCount ?? next.players.length;
+            // (1.51.120 Frente C) COMANDO: só vale naquele turno — o
+            // desconto de quem passa a vez morre aqui.
+            next.players[pid].commandDiscount = false;
             next.currentPlayer = (pid + 1) % count;
             // t_852: turnNumber conta TURNOS, não rodadas — como o offline
             // (game_state.gd:703: turn_number += 1 a cada end_turn; setup
@@ -919,6 +931,14 @@ export function applyAction(state, action, ctx = {}) {
             if (!ult.ok)
                 return { ok: false, state, events: ult.events, error: ult.error || "ULTIMATE_FAILED" };
             return { ok: true, state: ult.state, events: ult.events };
+        }
+        case T.ULTIMATE_CHOICE: {
+            // (1.51.120 Frente D) MAGIA NEGRA, passo 2: aplica a magia
+            // escolhida no adversário.
+            const ch = applyUltimateChoice(next, { ...a, playerId: pid }, ctx.rng || Math.random);
+            if (!ch.ok)
+                return { ok: false, state, events: ch.events, error: ch.error || "ULTIMATE_CHOICE_FAILED" };
+            return { ok: true, state: ch.state, events: ch.events };
         }
         case T.NECROMANCIA_PICK: {
             const casterIdx = (a.casterIdx ?? pid);

@@ -421,6 +421,24 @@ export function pickAndApplyAiAction(room, seat) {
   // veta a 2ª aplicação no turno; marcado no gatilho, nos follow-ups).
   state.aiBolhasPesadeloUsed = room.aiBolhasPesadeloUsed || new Set();
 
+  // (1.51.120 Frente D) MAGIA NEGRA pendente da IA: escolhe 1 magia
+  // aleatória entre as sorteadas ANTES de qualquer outra decisão — a
+  // vez não passa com a escolha pendente (canEndTurn veta). O próximo
+  // tick joga normalmente, com o efeito já aplicado.
+  const pend = state.pendingBlackMagic;
+  if (pend && pend.playerId === seat && Array.isArray(pend.options) && pend.options.length) {
+    const choice = pend.options[Math.floor(Math.random() * pend.options.length)];
+    const choiceAction = { type: "ULTIMATE_CHOICE", playerId: seat, choice };
+    const choiceRes = applyAuthoritativeAction(room, seat, choiceAction, null, { serverAi: true });
+    if (choiceRes.ok) {
+      return { action: choiceAction, result: choiceRes, talentMeta: null, phase: "blackMagic" };
+    }
+    console.warn("[server-ai] blackMagic choice reject", choiceRes?.error || "");
+    // Válvula de segurança: sem a escolha a partida travaria (o
+    // END_TURN fica vetado) — limpa a pendência; o uso já foi gasto.
+    delete state.pendingBlackMagic;
+  }
+
   // (1.51.99) PLANEJADOR como IA substituta: plan() decide a próxima
   // ação do turno (invocar, talento, ataque, Ultimate, comprar ou
   // passar). Qualquer falha — throw, ação nula, conversão impossível,

@@ -244,6 +244,7 @@ function clearMorphStatuses(c, mode) {
         }
     }
     c.wallBuff = false;
+    c.wallUlt = false;
     c.wallBuffApplied = false;
     c.wallBuffSnapshot = 0;
     c.inspirarBuff = 0;
@@ -390,6 +391,7 @@ function restoreChampionFromDef(card) {
         card.charmeTurns = 0;
         card.prisaoPrismatica = false;
         card.wallBuff = false;
+        card.wallUlt = false;
         card.tecnicasSobrepujar = false;
         card.tecnicasSobrepujarTurns = 0;
         card.crescimento = false;
@@ -1687,6 +1689,7 @@ function applyPlannedReduction(state, reduction, opts = {}) {
         return { ok: true, state, events, before, after, blockedByBarrier: true };
     }
     let newPendingReduction = null;
+    let newPendingReductions = null;
     if (after <= 0 && before > 0) {
         const evBefore = events.length;
         destroyAtField(state, targetP, idx, events,
@@ -1695,9 +1698,14 @@ function applyPlannedReduction(state, reduction, opts = {}) {
             const pr = events[k]?.pendingReduction
                 || events[k]?.burst?.pendingReduction;
             if (pr) { newPendingReduction = pr; break; }
+            // (1.51.120 Frente B) encadeamento da TEMPESTADE ELÉTRICA
+            // (Dragão Cúbico destruído pelo raio: 2 reduções pendentes).
+            const prs = events[k]?.pendingReductions
+                || events[k]?.burst?.pendingReductions;
+            if (Array.isArray(prs) && prs.length) { newPendingReductions = prs; break; }
         }
     }
-    return { ok: true, state, events, before, after, newPendingReduction };
+    return { ok: true, state, events, before, after, newPendingReduction, newPendingReductions };
 }
 
 /** C-A07: final do RAIO DUPLO suspenso — marca o uso e emite o agregado. */
@@ -1774,11 +1782,14 @@ function applyTalentFromHand(state, pIdx, handIdx) {
     // C-M25 (defesa em profundidade): nunca sobrescrever um talento ativo.
     if (state.activeTalent)
         return { ok: false, state, events: [], error: "TALENT_ALREADY_ACTIVE" };
-    const cost = R()?.talentPlayCost?.(card) ?? card.currentPower ?? card.power ?? 0;
+    // (1.51.120 Frente C) COMANDO: o custo efetivo já vem com -1.
+    const cost = R()?.effectiveTalentPlayCost?.(state, pIdx, card) ?? R()?.talentPlayCost?.(card) ?? card.currentPower ?? card.power ?? 0;
     if ((p.actions ?? 0) < cost)
         return { ok: false, state, events: [], error: "INSUFFICIENT_ACTIONS" };
     if (cost > 0)
         p.actions = Math.max(0, (p.actions ?? 0) - cost);
+    // (1.51.120 Frente C) COMANDO: jogar o talento consome o desconto.
+    R()?.consumeCommandDiscount?.(state, pIdx);
     const [removed] = p.hand.splice(handIdx, 1);
     // APODRECIDA: vai para activeTalent (UI canto SE) e resolve sem efeito.
     if (removed?.name === "APODRECIDA" || removed?.talentEffect === "apodrecidaDescarte") {

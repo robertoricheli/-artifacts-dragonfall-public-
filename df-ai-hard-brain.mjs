@@ -1698,6 +1698,12 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     if ((pl.hand?.length || 0) >= MAX_HAND) return null;
     return { ...base, targetP: null, targetI: null };
   }
+  if (ultType === "blackMagic") {
+    // (1.51.120 Frente D) MAGIA NEGRA do Galick: as 4 magias sempre se
+    // aplicam no adversário — sem portão (espelho da Conjuração). A
+    // escolha entre as 2 sorteadas é aleatória, no passo 2.
+    return { ...base, targetP: null, targetI: null };
+  }
   // Ultimates sem alvo / auto.
   if (ultType === "fireAndIce") {
     const hs = humanSeat(state, seat);
@@ -1738,6 +1744,16 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // de novo quando todos já têm Crescimento).
     // (1.51.96 item 13a) a Força Infinita dá CRESCIMENTO (status) — num
     // campo só de SILENCIADOS ela não faz nada; a IA guarda o uso.
+    if (!(pl.field || []).some((c) => c && !c.silenced))
+      return null;
+    return { ...base, targetP: null, targetI: null };
+  }
+  if (ultType === "wallProtect") {
+    // (1.51.120 Frente F) A GRANDE MURALHA — espelho da Força Infinita
+    // (offline ai_brain.gd): vale com qualquer aliado em campo. Num
+    // campo só de SILENCIADOS ela não faz nada; a IA guarda o uso.
+    // Sem o veto de fim de jogo da Força Infinita: a Muralha dá +1
+    // imediato fora do turno, não precisa de rodadas para valer.
     if (!(pl.field || []).some((c) => c && !c.silenced))
       return null;
     return { ...base, targetP: null, targetI: null };
@@ -1878,6 +1894,11 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
   }
   if (ultType === "summonDragon") {
     // INVOCAR DRAGÃO (offline): precisa de espaço livre no próprio campo.
+    if ((pl.field || []).length >= MAX_FIELD) return null;
+    return { ...base, targetP: null, targetI: null };
+  }
+  if (ultType === "summonMagicCreature") {
+    // (1.51.120 Frente B) CRIATURA MÁGICA (Sakura): mesmo portão.
     if ((pl.field || []).length >= MAX_FIELD) return null;
     return { ...base, targetP: null, targetI: null };
   }

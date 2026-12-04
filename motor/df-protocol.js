@@ -42,6 +42,7 @@ export const ACTION_TYPES = Object.freeze({
     OPEN_DISCARD: "OPEN_DISCARD",
     SYNC_STATE: "SYNC_STATE",
     ULTIMATE_PLAY: "ULTIMATE_PLAY",
+    ULTIMATE_CHOICE: "ULTIMATE_CHOICE",
     PLAY_VISUAL: "PLAY_VISUAL",
     /** Frame de apresentação (VFX) mediado pelo servidor — UI_ONLY. */
     PRESENT: "PRESENT",

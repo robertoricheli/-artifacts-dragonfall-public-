@@ -21,12 +21,15 @@ export function getMaxUltimateUses(heroId) {
     const four = new Set([
         "vaughan", "linguarudo", "pirate", "euravia",
         "thor", "iceWitch", "hercules", "diablos",
+        "caspian", "alexander",
+        // (1.51.120 Frente B) Sakura: 4 usos ("Até 4 usos.").
+        "sakura",
     ]);
     const three = new Set([
         "princesaSlime", "ironGuard", "jekiro", "sangueDragao", "gancho",
         "paladino", "alquimista", "valmont", "tecnomago",
         "quimera", "sinistrela", "estrelar",
-        "tristana",
+        "tristana", "galick",
     ]);
     if (four.has(heroId))
         return 4;
@@ -323,7 +326,7 @@ function paladinoRevive(state, pIdx, pick, events) {
         barrierPermanent: pick.baseDef.onEnter === "auraAntiMagia",
         poisoned: false, poisonTurns: 0, poisonedByP: -1,
         burning: false, burningTurns: 0, burningByP: undefined,
-        vulnerable: false, wallBuff: false,
+        vulnerable: false, wallBuff: false, wallUlt: false,
         fury: false, furyTurns: 0, furyStacks: 0, furyBonusActive: false,
         tiroDuploUsedThisTurn: false,
         foreverGrowth: !!pick.ref?.foreverGrowth,
@@ -360,6 +363,41 @@ function drawCardFree(state, pIdx, events) {
         card.bolhas = true;
     pl.hand.push(card);
     events.push({ type: "DRAW", playerId: pIdx, card, reason: "ultimate" });
+    return true;
+}
+// (1.51.120 Frente B) Sakura — "Criatura Mágica": sorteia 1 das 4
+// criaturas (sakuraCreatureDefs) e a invoca no campo do dono.
+// O sorteio é do SERVIDOR (autoridade); o cliente toca o portal
+// a partir do evento SAKURA_TOKEN_SUMMON (cardName + insertIdx).
+function summonSakuraToken(state, pIdx, events, rng = Math.random) {
+    const pl = state.players[pIdx];
+    const defs = data().sakuraCreatureDefs || [];
+    if (!defs.length)
+        return false;
+    const def = clone(defs[Math.floor(rng() * defs.length)]);
+    const champ = {
+        ...def,
+        uid: newUid(),
+        currentPower: def.power,
+        basePower: def.power,
+        tapped: false,
+        frozen: false,
+        isToken: true,
+    };
+    pl.field.push(champ);
+    const insertIdx = pl.field.length - 1;
+    events.push({
+        type: "SAKURA_TOKEN_SUMMON",
+        casterIdx: pIdx,
+        playerId: pIdx,
+        insertIdx,
+        fieldIdx: insertIdx,
+        cardName: champ.name,
+        uid: champ.uid,
+        card: champ,
+        visual: "sakura_token_summon",
+        reason: "summonMagicCreatureUlt",
+    });
     return true;
 }
 function summonDragonToken(state, pIdx, events) {
@@ -425,6 +463,7 @@ function scareReturn(state, pIdx, targetP, targetI, events) {
     champ.furyStacks = 0;
     champ.furyBonusActive = false;
     champ.wallBuff = false;
+    champ.wallUlt = false;
     champ.foreverGrowth = false;
     // 5ª auditoria A5-03/A5-04/A5-05 (rodada 9): o reset da Ultimate
     // esquecia estes campos que o talento AMEDRONTAR limpa
@@ -583,11 +622,21 @@ export function validateUltimatePlay(state, action) {
             // cheia — com a mão cheia o saque não acontece e a Ultimate
             // continua gasta. O drawCardFree abaixo vira no-op.
             break;
+        case "commandDiscount":
+            // (1.51.120 Frente C) COMANDO: sem portão — o desconto vale
+            // mesmo com a mão vazia (o uso é gasto, como a Conjuração
+            // com a mão cheia); a flag só faz efeito ao invocar.
+            break;
+        case "blackMagic":
+            // (1.51.120 Frente D) MAGIA NEGRA: sem portão — o sorteio das
+            // 2 magias acontece no apply; aqui só valida o uso.
+            break;
         case "fireAndIce":
             if (!R.gatherEnemyTargets(state, pid, () => true).length)
                 return { ok: false, code: "NO_TARGETS" };
             break;
         case "summonDragon":
+        case "summonMagicCreature":
             if (field.length >= (R.LIMITS?.MAX_FIELD ?? 6))
                 return { ok: false, code: "FIELD_FULL" };
             break;
@@ -610,6 +659,17 @@ export function validateUltimatePlay(state, action) {
             // consumido sem efeito (o apply não faz nada de novo).
             if (!field.length)
                 return { ok: false, code: "NO_ALLIES" };
+            break;
+        case "wallProtect":
+            // (1.51.120 Frente F) A GRANDE MURALHA — espelho do
+            // validate do motor TS (df-ultimate-resolve.ts:536):
+            // campo vazio → NO_ALLIES; todos já com Muralha →
+            // WALL_ALREADY. Não existia no dist; sem ele o uso
+            // passaria sem efeito (o resolve também não existia).
+            if (!field.length)
+                return { ok: false, code: "NO_ALLIES" };
+            if (!field.some((c) => c && !c.wallBuff))
+                return { ok: false, code: "WALL_ALREADY" };
             break;
         case "thunderDiscard":
             // Offline (game_state.gd:1411-1414): sem cartas na mão do
@@ -796,6 +856,24 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
         case "drawCard":
             drawCardFree(next, pid, events);
             break;
+        case "commandDiscount":
+            // (1.51.120 Frente C) COMANDO: as cartas na mão custam 1
+            // ação a menos até a 1ª invocação deste turno (o custo
+            // efetivo vive em DfRules.effective*SummonCost; o consumo
+            // é no SUMMON/TALENT_START e a expiração no END_TURN).
+            pl.commandDiscount = true;
+            break;
+        case "blackMagic": {
+            // (1.51.120 Frente D) MAGIA NEGRA do Galick, passo 1: o uso
+            // já foi gasto acima; sorteia 2 magias DISTINTAS entre as
+            // 4 com o RNG da sala e guarda a escolha pendente no
+            // estado (o passo 2, ULTIMATE_CHOICE, aplica a escolhida).
+            // A ordem sorteada é a ordem do box.
+            const options = drawBlackMagicOptions(rng);
+            next.pendingBlackMagic = { playerId: pid, options };
+            events.push({ type: "ULTIMATE_CHOICE_OFFER", playerId: pid, options });
+            break;
+        }
         case "trickerySwap": {
             const swap = pickTrickerySwapTarget(next, pid, rng);
             if (!swap)
@@ -876,6 +954,9 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
         }
         case "summonDragon":
             summonDragonToken(next, pid, events);
+            break;
+        case "summonMagicCreature":
+            summonSakuraToken(next, pid, events, rng);
             break;
         case "hook": {
             // Respeita a mira: se tp/ti apontam um alvo elegível, ele
@@ -1018,6 +1099,28 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             });
             break;
         }
+        case "wallProtect": {
+            // (1.51.120 Frente F) A GRANDE MURALHA — espelho do
+            // resolve do motor TS (df-ultimate-resolve.ts:767).
+            // Não existia no dist: o uso não fazia nada.
+            pl.wallActive = pl.field.some((c) => c && c.wallBuff);
+            pl.wallCasterIdx = pid;
+            for (const c of pl.field) {
+                if (!c || c.wallBuff)
+                    continue;
+                // SILENCIADO não recebe outros status (1.51.96
+                // item 13a); apodrecida nunca ganha status.
+                if (c.silenced || !allyCanGainPower(c))
+                    continue;
+                c.wallBuff = true;
+                c.wallUlt = true;
+                c.wallBuffApplied = false;
+                c.wallBuffReveal = false;
+                pl.wallActive = true;
+            }
+            events.push({ type: "WALL_PROTECT", playerId: pid });
+            break;
+        }
         case "scareReturn":
             scareReturn(next, pid, tp, ti, events);
             break;
@@ -1057,10 +1160,159 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
     }
     return { ok: true, state: next, events };
 }
+/** (1.51.120 Frente D) MAGIA NEGRA: as 4 magias sorteáveis. */
+export const BLACK_MAGIC_OPTIONS = Object.freeze(["bolhas", "desacelerar", "podridao", "pesadelo"]);
+
+
+/** (1.51.120 Frente D) Sorteia 2 magias DISTINTAS (Fisher-Yates com o
+ * RNG da sala — reproduzível por seed, como o resto do motor). */
+export function drawBlackMagicOptions(rng = Math.random) {
+    const pool = [...BLACK_MAGIC_OPTIONS];
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 2);
+}
+
+
+/** (1.51.120 Frente D) Valida o passo 2 da MAGIA NEGRA: tem de haver
+ * uma escolha pendente DA CADEIRA que joga, e a opção tem de ser uma
+ * das sorteadas. Sem pendência, a escolha não existe. */
+export function validateUltimateChoice(state, action) {
+    const pid = (action.playerId ?? state.currentPlayer);
+    if (state.currentPlayer !== pid)
+        return { ok: false, code: "NOT_YOUR_TURN" };
+    const pend = state.pendingBlackMagic;
+    if (!pend || pend.playerId !== pid || !Array.isArray(pend.options) || !pend.options.length)
+        return { ok: false, code: "NO_PENDING_CHOICE" };
+    const choice = String(action.choice || "");
+    if (!BLACK_MAGIC_OPTIONS.includes(choice))
+        return { ok: false, code: "INVALID_CHOICE" };
+    if (!pend.options.includes(choice))
+        return { ok: false, code: "CHOICE_NOT_OFFERED" };
+    return { ok: true, code: "OK" };
+}
+
+
+/** (1.51.120 Frente D) Aplica a magia escolhida da MAGIA NEGRA no
+ * adversário. Os efeitos são os mesmos das habilidades de hoje
+ * (df-effects-resolve.js applyOnEnterImpl, espelhados aqui porque a
+ * Ultimate não tem campeão-caster em campo): Bolhas = mão inteira do
+ * adversário + bolhasActive; Pesadelo = skipDraw do adversário;
+ * Desacelerar = skipNextAction do adversário; Podridão = 2 cartas do
+ * baralho do adversário (applyPodridaoToEnemyDeck, pilha máx. 4 — com
+ * pilha cheia ou baralho vazio, fizzle sem efeito, sem reembolso: o
+ * uso já foi gasto no passo 1, igual ao offline). Os eventos levam
+ * `visual` (o envelope toca a VFX nos DOIS lados) e `playerId` (o
+ * ator, para o cliente atribuir a Ultimate). */
+export function applyUltimateChoice(state, action, rng = Math.random) {
+    const check = validateUltimateChoice(state, action);
+    if (!check.ok)
+        return { ok: false, state, events: [], error: check.code };
+    const next = clone(state);
+    const pid = (action.playerId ?? state.currentPlayer);
+    const choice = String(action.choice);
+    const foeIdx = next.players.findIndex((_, i) => i !== pid);
+    const foe = next.players[foeIdx];
+    delete next.pendingBlackMagic;
+    const events = [{ type: "ULTIMATE_CHOICE", playerId: pid, choice }];
+    const R = rules();
+    switch (choice) {
+        case "bolhas": {
+            foe.bolhasActive = true;
+            (foe.hand || []).forEach((card) => {
+                if (card?.category === "champion")
+                    card.bolhas = true;
+            });
+            events.push({ type: "BOLHAS", playerId: pid, casterIdx: pid, visual: "bolhas" });
+            break;
+        }
+        case "pesadelo": {
+            foe.skipDraw = true;
+            events.push({ type: "PESADELO", playerId: pid, casterIdx: pid, targetIdx: foeIdx, visual: "pesadelo" });
+            break;
+        }
+        case "desacelerar": {
+            foe.skipNextAction = true;
+            events.push({ type: "DESACELERAR", playerId: pid, casterIdx: pid, targetIdx: foeIdx, visual: "desacelerar" });
+            break;
+        }
+        case "podridao": {
+            const E = globalThis.DfEffects;
+            const result = E?.applyPodridaoToEnemyDeck
+                ? E.applyPodridaoToEnemyDeck(next, foeIdx, rng)
+                : applyPodridaoFallback(next, foeIdx, rng);
+            events.push({
+                type: "PODRIDAO",
+                playerId: pid,
+                casterIdx: pid,
+                enemyIdx: foeIdx,
+                count: result.count,
+                names: result.names,
+                fizzled: !!result.fizzled,
+                reason: result.reason,
+                podridaoHits: result.podridaoHits,
+                visual: "podridao",
+            });
+            break;
+        }
+        default:
+            return { ok: false, state, events: [], error: "INVALID_CHOICE" };
+    }
+    const winner = R.findWinnerIndex(next);
+    if (winner != null) {
+        next.winner = winner;
+        events.push({ type: "GAME_OVER", winner });
+    }
+    return { ok: true, state: next, events };
+}
+
+
+/** (1.51.120 Frente D) Fallback local de applyPodridaoToEnemyDeck (só
+ * usado se o módulo de efeitos não estiver carregado — no servidor
+ * real ele sempre está, via boot-engine). Espelho exato do resolver. */
+function applyPodridaoFallback(state, enemyIdx, rng = Math.random) {
+    const enemy = state.players?.[enemyIdx];
+    if (!enemy)
+        return { count: 0, fizzled: true, reason: "no_enemy", names: [], podridaoHits: 0 };
+    const hits = enemy.podridaoHits | 0;
+    if (hits >= 4)
+        return { count: 0, fizzled: true, reason: "podridao_cap", names: [], podridaoHits: hits };
+    const deck = enemy.deck || [];
+    enemy.deck = deck;
+    if (!deck.length)
+        return { count: 0, fizzled: true, reason: "no_eligible", names: [], podridaoHits: hits };
+    const eligibleIdx = [];
+    deck.forEach((c, di) => {
+        if (c && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte")
+            eligibleIdx.push(di);
+    });
+    enemy.podridaoHits = hits + 1;
+    if (!eligibleIdx.length)
+        return { count: 0, fizzled: true, reason: "no_eligible", names: [], podridaoHits: enemy.podridaoHits };
+    for (let k = eligibleIdx.length - 1; k > 0; k--) {
+        const j = Math.floor(rng() * (k + 1));
+        [eligibleIdx[k], eligibleIdx[j]] = [eligibleIdx[j], eligibleIdx[k]];
+    }
+    const pickCount = Math.min(2, eligibleIdx.length);
+    const names = [];
+    for (const di of eligibleIdx.slice(0, pickCount)) {
+        const prev = deck[di];
+        names.push(prev?.name || "?");
+        deck[di] = { name: "APODRECIDA", power: 0, currentPower: 0, category: "talent", abilityType: "talent", abilityName: "Apodrecida", abilityDesc: "Carta Apodrecida. Descarte-a!", talentEffect: "apodrecidaDescarte", hidden: true, composedFace: true, podridao: true };
+    }
+    return { count: names.length, fizzled: names.length === 0, reason: names.length ? null : "no_eligible", names, podridaoHits: enemy.podridaoHits };
+}
+
 export const DfUltimateResolve = Object.freeze({
     getMaxUltimateUses,
     getEffectiveMaxUltimateUses,
     canReuseInstant,
     validateUltimatePlay,
     applyUltimatePlay,
+    BLACK_MAGIC_OPTIONS,
+    drawBlackMagicOptions,
+    validateUltimateChoice,
+    applyUltimateChoice,
 });

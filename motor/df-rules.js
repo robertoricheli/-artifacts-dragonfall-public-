@@ -44,6 +44,27 @@ function championSummonCost(c) {
         return 1;
     return c?.currentPower ?? c?.power ?? 0;
 }
+/** (1.51.120 Frente C) COMANDO do Caspian: com o desconto ativo, a
+ * invocação custa 1 ação a menos (nunca abaixo de 0). */
+function effectiveChampionSummonCost(state, pIdx, c) {
+    const p = state?.players?.[pIdx];
+    if (p?.commandDiscount)
+        return Math.max(0, championSummonCost(c) - 1);
+    return championSummonCost(c);
+}
+/** (1.51.120 Frente C) COMANDO do Caspian: idem para talentos. */
+function effectiveTalentPlayCost(state, pIdx, c) {
+    const p = state?.players?.[pIdx];
+    if (p?.commandDiscount)
+        return Math.max(0, talentPlayCost(c) - 1);
+    return talentPlayCost(c);
+}
+/** (1.51.120 Frente C) A PRIMEIRA invocação consome o desconto. */
+function consumeCommandDiscount(state, pIdx) {
+    const p = state?.players?.[pIdx];
+    if (p)
+        p.commandDiscount = false;
+}
 /**
  * Custo em ações de uma carta de Talento (manual §9.1): é o Poder impresso.
  * Vários talentos são Custo 0 (Fortalecer, Bola de Fogo, Zero Absoluto,
@@ -245,6 +266,7 @@ function bounceChampionToHand(state, ownerP, fieldIdx) {
     champ.tecnicasSobrepujar = false;
     champ.tecnicasSobrepujarTurns = 0;
     champ.wallBuff = false;
+    champ.wallUlt = false;
     champ.wallBuffApplied = false;
     champ.foreverGrowth = false;
     champ.fury = false;
@@ -448,7 +470,10 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
     const ability = resolveOnDestroyAbility(champ);
     if (ability !== "explosaoGelo" && ability !== "explosaoVenenosa"
         && ability !== "furiaLegado" && ability !== "vinganca"
-        && ability !== "legado")
+        && ability !== "legado"
+        // (1.51.120 Frente B) Criaturas da Sakura.
+        && ability !== "soproVenenoso" && ability !== "queimaBrasa"
+        && ability !== "tempestadeEletrica")
         return { ability: null, targets: [], applied: [] };
     // LEGADO / VINGANÇA: disparam em qualquer destruição (C-M20 — o
     // ramo de supressão por Devorar/Ritual foi removido; a função
@@ -528,20 +553,86 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
                 sourceLabel: "VINGANÇA",
                 reason: "vinganca", killerP: -1 } };
     }
-    const pool = gatherEnemyTargets(state, ownerIdx, () => true);
-    for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
+    // (1.51.120 Frente B) Pool das criaturas da Sakura: nunca a
+    // apodrecida (não é campeão) nem o próprio enfeitiçado (charme
+    // do dono); brasa e raio também nunca miram Barreira.
+    const excludeBarrier = ability === "queimaBrasa" || ability === "tempestadeEletrica";
+    const pool = gatherEnemyTargets(state, ownerIdx, (c) => !(c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
+        && !(c?.charme && c.charmeOriginalOwner === ownerIdx)
+        && c?.uid !== excludeUid
+        && (!excludeBarrier || !(c?.barrier || c?.barrierPermanent || (c?.barrierTurns ?? 0) !== 0)));
+    // (1.51.120 Frente B) Dentro do pool, quem ainda NÃO tem o status
+    // vem primeiro (espelho do offline `_sakura_pick_two`); cada
+    // grupo é embaralhado separadamente. Sem isso, um segundo
+    // Linguarudo sorteava os mesmos já-envenenados e nada mudava.
+    const _shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } };
+    const statusKey = ability === "explosaoGelo" ? "frozenTurns"
+        : (ability === "soproVenenoso" || ability === "explosaoVenenosa") ? "poisonTurns"
+        : ability === "queimaBrasa" ? "burningTurns" : null;
+    let ordered;
+    if (statusKey) {
+        const free = [], busy = [];
+        for (const t of pool) {
+            const v = state.players[t.p]?.field?.[t.i];
+            (((v?.[statusKey] ?? 0) !== 0) ? busy : free).push(t);
+        }
+        _shuffle(free);
+        _shuffle(busy);
+        ordered = [...free, ...busy];
+    } else {
+        ordered = pool.slice();
+        _shuffle(ordered);
     }
-    const targets = pool.slice(0, Math.min(2, pool.length));
+    const targets = ordered.slice(0, Math.min(2, ordered.length));
+    // (1.51.120 Frente B) TEMPESTADE ELÉTRICA: o RAIO DUPLO não é
+    // aplicado aqui — as 2 reduções voltam como pendentes (mesmo
+    // mecanismo da VINGANÇA): a autoridade pergunta a PROTEÇÃO
+    // DIVINA por alvo e aplica com reason "raioDuplo" (sem PV —
+    // a central em destroyAtField exclui esse motivo).
+    if (ability === "tempestadeEletrica") {
+        const pendingReductions = [];
+        for (const target of targets) {
+            const victim = state.players[target.p]?.field?.[target.i];
+            if (!victim)
+                continue;
+            pendingReductions.push({
+                targetP: target.p, targetI: target.i,
+                targetUid: victim.uid, targetName: victim.name,
+                amount: 1, source: "tempestadeEletrica",
+                sourceLabel: "TEMPESTADE ELÉTRICA",
+                reason: "raioDuplo", killerP: -1,
+            });
+        }
+        return { ability, targets, applied: [], pendingReductions };
+    }
     const applied = [];
     for (const target of targets) {
         const victim = state.players[target.p]?.field?.[target.i];
         if (!victim)
             continue;
         if (ability === "explosaoGelo") {
+            // (1.51.120 Frente B) Pé Grande: 1 rodada (a especificação
+            // diz "congelados por 1 rodada" — o 2 aqui era legado sem
+            // nenhuma carta usando a habilidade).
             victim.frozen = true;
-            victim.frozenTurns = 2;
+            victim.frozenTurns = 1;
+            applied.push({ ...target, name: victim.name });
+        }
+        else if (ability === "soproVenenoso") {
+            // (1.51.120 Frente B) Linguarudo: ENVENENADO (2 rodadas).
+            // Sempre aplica (renova quem já estava envenenado),
+            // como o offline `_sakura_apply` (poison_turns = 2).
+            victim.poisoned = true;
+            victim.poisonTurns = 2;
+            victim.poisonedByP = ownerIdx;
+            applied.push({ ...target, name: victim.name });
+        }
+        else if (ability === "queimaBrasa") {
+            // (1.51.120 Frente B) Fênix: EM CHAMAS (4 rodadas, igual
+            // ao Incendiar).
+            victim.burning = true;
+            victim.burningTurns = 4;
+            victim.burningByP = ownerIdx;
             applied.push({ ...target, name: victim.name });
         }
         else if (!victim.poisoned) {
@@ -1124,7 +1215,7 @@ function canSummon(state, pIdx, handIdx, opts = {}) {
     if (card.summonRitual && freeAction) {
         return { ok: true, code: "RITUAL_OK", ritual: true };
     }
-    if (!freeAction && (p.actions ?? 0) < championSummonCost(card)) {
+    if (!freeAction && (p.actions ?? 0) < effectiveChampionSummonCost(state, pIdx, card)) {
         return { ok: false, code: "INSUFFICIENT_ACTIONS", reason: "Ações insuficientes." };
     }
     const ctx = {
@@ -1405,6 +1496,10 @@ function canEndTurn(state, pIdx) {
         return { ok: false, code: "GAME_NOT_ACTIVE" };
     if (state.currentPlayer !== pIdx)
         return { ok: false, code: "NOT_YOUR_TURN" };
+    // (1.51.120 Frente D) MAGIA NEGRA: a escolha pendente trava o
+    // fim do turno — sem ela a partida travaria com o uso gasto.
+    if (state.pendingBlackMagic?.playerId === pIdx)
+        return { ok: false, code: "PENDING_BLACK_MAGIC" };
     return { ok: true, code: "OK" };
 }
 function canBuyCard(state, pIdx, limits = LIMITS) {
@@ -1565,6 +1660,8 @@ function expireWallBonusOnTurnStart(state, pIdx) {
 function applyWallBonusOnTurnEnd(state, endingPIdx) {
     const count = state.playersCount ?? state.players?.length ?? 0;
     // Muralha nativa: regenera wallBuff para campeões com constante muralha
+    // (1.51.120 Frente F) A GRANDE MURALHA: a flag permanente wallUlt
+    // regenera igual — menos o SILENCIADO (não recebe outros status).
     // 1.51.102 item 5b: o "dono" da Muralha é quem INVOCUOU o campeão —
     // enfeitiçado, o invocador é o dono original (charmeOriginalOwner):
     // fora do turno do invocador, o enfeitiçado fica com a Muralha ativa.
@@ -1573,7 +1670,7 @@ function applyWallBonusOnTurnEnd(state, endingPIdx) {
         (state.players[ep]?.field || []).forEach((c) => {
             if (!c)
                 return;
-            if (hasMuralhaNativa(c) && !c.wallBuff && wallSummonerP(c, ep) === endingPIdx) {
+            if ((hasMuralhaNativa(c) || (c.wallUlt && !c.silenced)) && !c.wallBuff && wallSummonerP(c, ep) === endingPIdx) {
                 c.wallBuff = true;
                 c.wallBuffApplied = false;
                 c.wallBuffSnapshot = null;
@@ -2052,6 +2149,9 @@ const DfRules = {
     championPrintedPower,
     championSummonCost,
     talentPlayCost,
+    effectiveChampionSummonCost,
+    effectiveTalentPlayCost,
+    consumeCommandDiscount,
     hasIniciativa,
     isOverpower,
     hasInvestida,

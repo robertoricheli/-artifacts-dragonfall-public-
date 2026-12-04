@@ -1875,6 +1875,11 @@ function _ultimateAllowed(state, pi) {
       return (p.field || []).length > 0;
     case "infinitePower":
       return (p.field || []).some((c) => c && !c.silenced);
+    case "wallProtect":
+      // (1.51.120 Frente F) A GRANDE MURALHA — como a Força Infinita:
+      // vale com qualquer aliado não silenciado. Sem o veto de fim
+      // de jogo: o +1 fora do turno é imediato.
+      return (p.field || []).some((c) => c && !c.silenced);
     case "reuseInstant":
       return (p.field || []).some((c) => _reuseCandidateOk(state, pi, c));
     case "potion":
@@ -1895,6 +1900,8 @@ function _ultimateAllowed(state, pi) {
     case "thunderDiscard":
       return (state.players[1 - pi]?.hand || []).length > 0;
     case "summonDragon":
+    case "summonMagicCreature":
+      // (1.51.120 Frente B) Sakura: usa com espaço livre no campo.
       return (p.field || []).length < 6;
     case "trickerySwap":
       return (p.field || []).some((c) => c && powerOf(c) === 1)
@@ -1902,6 +1909,10 @@ function _ultimateAllowed(state, pi) {
     case "resurrect":
       return (p.discard || []).some((c) => c && c.category === "champion" && (c.power ?? 0) === 2)
         && (p.field || []).length < 6;
+    case "blackMagic":
+      // (1.51.120 Frente D) MAGIA NEGRA do Galick: as 4 magias sempre
+      // se aplicam no adversário — sem portão.
+      return true;
     default:
       return false;
   }
@@ -2263,6 +2274,9 @@ function _collectPendingReductions(events, seat) {
     if (!e || typeof e !== "object") continue;
     const pr = e.pendingReduction || e.burst?.pendingReduction;
     if (pr) out.push({ ...pr, askerSeat: e.ownerIdx ?? seat });
+    // (1.51.120 Frente B) TEMPESTADE ELÉTRICA: 2 reduções pendentes.
+    const prs = e.pendingReductions || e.burst?.pendingReductions;
+    if (Array.isArray(prs)) for (const x of prs) if (x) out.push({ ...x, askerSeat: e.ownerIdx ?? seat });
   }
   return out;
 }
@@ -2315,6 +2329,22 @@ export function settleResult(state, result, seat, decideProtect = null) {
 function _resolvePendings(state, events, seat) {
   let cur = state;
   let evs = [...events];
+  // (1.51.120 Frente D) MAGIA NEGRA pendente da IA na simulação: a
+  // escolha é aleatória entre as sorteadas (espelho do jogo real, onde
+  // o próximo tick da IA resolve). Sem isto, o END_TURN simulado
+  // falhava (PENDING_BLACK_MAGIC) e o feixe descartava a linha da
+  // Ultimate — a IA nunca a usaria pelo planejador.
+  if (cur.pendingBlackMagic?.playerId === seat && Array.isArray(cur.pendingBlackMagic.options) && cur.pendingBlackMagic.options.length) {
+    const opts = cur.pendingBlackMagic.options;
+    const choice = opts[Math.floor(Math.random() * opts.length)];
+    try {
+      const cres = DfEngine.applyAction(cur, { type: "ULTIMATE_CHOICE", playerId: seat, choice });
+      if (cres?.ok) {
+        cur = cres.state;
+        evs = [...evs, ...(cres.events || [])];
+      }
+    } catch { /* mantém a pendência; a linha pode falhar depois */ }
+  }
   for (let guard = 0; guard < 16; guard++) {
     const pending = evs.filter((e) => e?.type === "ON_ENTER_PENDING");
     if (!pending.length) return { state: cur, events: evs };

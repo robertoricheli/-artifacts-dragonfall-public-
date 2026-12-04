@@ -63,7 +63,19 @@ const heroDefs = [
         ultimateType: 'incinerate' },
     { id: 'tristana', name: 'Shinobi', emoji: '🔁', image: 'heroes/tristana.png', ultimateName: 'Reutilização',
         ultimateDesc: 'Escolha um Campeão aliado com Habilidade Instantânea. Ele usa a Habilidade Instantânea de novo, como se tivesse acabado de entrar em campo. Até 3 usos.',
-        ultimateType: 'reuseInstant' }
+        ultimateType: 'reuseInstant' },
+    { id: 'caspian', name: 'Caspian', emoji: '👑', image: 'heroes/caspian.png', ultimateName: 'Comando',
+        ultimateDesc: 'As cartas na sua mão custam 1 ação a menos neste turno. A primeira carta invocada consome o desconto. Até 4 usos.',
+        ultimateType: 'commandDiscount' },
+    { id: 'alexander', name: 'Alexander', emoji: '🏰', image: 'heroes/alexander.png', ultimateName: 'A Grande Muralha',
+        ultimateDesc: 'TODOS os seus Campeões aliados em campo ganham o status MURALHA permanentemente (ganham +1 de Poder fora do seu turno). Até 4 usos por partida.',
+        ultimateType: 'wallProtect' },
+    { id: 'galick', name: 'Galick', emoji: '🌑', image: 'heroes/galick.png', ultimateName: 'Magia Negra',
+        ultimateDesc: 'Escolha 1 entre 2 magias sorteadas — Bolhas, Desacelerar, Podridão ou Pesadelo — e lance-a no adversário. Até 3 usos.',
+        ultimateType: 'blackMagic' },
+    { id: 'sakura', name: 'Sakura', emoji: '🌸', image: 'heroes/sakura.png', ultimateName: 'Criatura Mágica',
+        ultimateDesc: 'Invoca uma criatura mágica aleatória no seu campo como ação livre. Até 4 usos.',
+        ultimateType: 'summonMagicCreature' }
 ];
 const cardDefs = [
     { name: "CAVALEIRO DA NOITE", power: 1, category: "champion", abilityType: "constant", abilityName: "Sem Honra",
@@ -637,11 +649,36 @@ const cubicDragonDef = { name: "DRAGÃO AZUL", power: 2, category: "champion", a
     abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
     onDestroy: null, onEnter: null, composedFace: true };
 ;
+// (1.51.120 Frente B) Criaturas da Sakura: SÓ existem via ultimate
+// "Criatura Mágica" — nunca em cardDefs (não entram em decks, mercado
+// ou sorteios de carta). NÃO passar por resolveCardName: o mapa de
+// renomes legados desviaria "PÉ GRANDE" -> "MAGO DE GELO" e
+// "DRAGÃO CÚBICO" -> "DRAGÃO AZUL".
+const sakuraCreatureDefs = [
+    { name: "PÉ GRANDE", power: 1, category: "champion", abilityType: "constant",
+        abilityName: "Explosão de Gelo",
+        abilityDesc: "Quando destruído, 2 Campeões adversários aleatórios ficam congelados por 1 rodada.",
+        onDestroy: "explosaoGelo", onEnter: null, composedFace: true },
+    { name: "LINGUARUDO", power: 1, category: "champion", abilityType: "constant",
+        abilityName: "Sopro Venenoso",
+        abilityDesc: "Quando destruído, 2 Campeões adversários aleatórios ficam envenenados.",
+        onDestroy: "soproVenenoso", onEnter: null, composedFace: true },
+    { name: "FÊNIX", power: 1, category: "champion", abilityType: "constant",
+        abilityName: "Queima Brasa",
+        abilityDesc: "Quando destruída, 2 Campeões adversários aleatórios ficam Em Chamas.",
+        onDestroy: "queimaBrasa", onEnter: null, composedFace: true },
+    { name: "DRAGÃO CÚBICO", power: 1, category: "champion", abilityType: "constant",
+        abilityName: "Tempestade Elétrica",
+        abilityDesc: "Quando destruído, Raio Duplo atinge 2 Campeões adversários.",
+        onDestroy: "tempestadeEletrica", onEnter: null, composedFace: true },
+];
+;
 const DfData = {
     heroDefs,
     cardDefs,
     babyDragonDef,
     cubicDragonDef,
+    sakuraCreatureDefs,
     /** Renomes de carta: baralhos antigos. */
     cardRenameMap: Object.freeze({
         VOID: "AKASHA",
@@ -684,6 +721,11 @@ const DfData = {
     dragonTokenDef(name) {
         const resolved = DfData.resolveCardName(name);
         return resolved === "DRAGÃO AZUL" ? cubicDragonDef : babyDragonDef;
+    },
+    sakuraTokenDef(name) {
+        // (1.51.120 Frente B) Busca DIRETA, sem resolveCardName
+        // (ver comentário em sakuraCreatureDefs).
+        return sakuraCreatureDefs.find((d) => d.name === name) || null;
     },
 };
 export { DfData };

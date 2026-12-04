@@ -603,6 +603,48 @@ export function buyCosmetic(state, type, id, rng = Math.random) {
   };
 }
 
+/* ================= Heróis (1.51.120 Frente E) =================
+ * Os 3 heróis novos são vendidos SÓ na aba HERÓIS do mercado, por
+ * 50 MOEDAS cada, sem sorteio e sem ciclo (sempre os mesmos 3).
+ * A compra é de POSSE fixa: debita as moedas e marca o id em
+ * ownedHeroes; o mercado volta INTACTO (nada gira, nada repõe).
+ * O servidor valida só o id do catálogo — o herói só precisa
+ * existir no motor quando for JOGADO (as frentes B/C/D criam os
+ * defs; o cliente mostra o def provisório até lá). Se B/C/D usarem
+ * ids diferentes em CardDB.HEROES, o fechamento ajusta os dois
+ * catálogos juntos. */
+export const HERO_PRICE_COINS = 50;
+export const HERO_CATALOG = Object.freeze([
+  Object.freeze({ id: "sakura", name: "Sakura" }),
+  Object.freeze({ id: "caspian", name: "Caspian" }),
+  Object.freeze({ id: "galick", name: "Galick" }),
+]);
+
+export function heroById(id) {
+  return HERO_CATALOG.find((h) => h.id === id) || null;
+}
+
+/**
+ * Compra de herói (1.51.120): exige o id no catálogo e Moedas >= 50.
+ * `state` = { market, ownedHeroes, coins }.
+ * Devolve { ok, coins, ownedHeroes, market } (mercado INTACTO) ou
+ * { ok:false, error } (NOT_IN_MARKET / ALREADY_OWNED /
+ * NOT_ENOUGH_COINS). Sem moedas suficientes, recusa SEM debitar.
+ */
+export function buyHero(state, id) {
+  if (!id || !heroById(id)) return { ok: false, error: "NOT_IN_MARKET" };
+  const ownedHeroes = [...(state.ownedHeroes || [])];
+  if (ownedHeroes.includes(id)) return { ok: false, error: "ALREADY_OWNED" };
+  if ((state.coins | 0) < HERO_PRICE_COINS) return { ok: false, error: "NOT_ENOUGH_COINS" };
+  ownedHeroes.push(id);
+  return {
+    ok: true,
+    coins: (state.coins | 0) - HERO_PRICE_COINS,
+    ownedHeroes,
+    market: state.market,
+  };
+}
+
 /**
  * Atualizar mercado (manual) de UMA aba (1.51.113): escada 1ª=1, 2ª=2,
  * 3ª=4 moedas, no máximo 3 por ciclo POR ABA; a 4ª tentativa no mesmo

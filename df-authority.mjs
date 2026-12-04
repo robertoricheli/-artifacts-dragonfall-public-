@@ -43,6 +43,7 @@ export const AUTHORITATIVE_TYPES = new Set([
   "TALENT_START",
   "TALENT_DISCARD",
   "ULTIMATE_PLAY",
+  "ULTIMATE_CHOICE",
   "SURRENDER",
   // Frente 1 (GRAVE 1, 2026-11-24): FIELD_COMMIT REMOVIDO — nenhum cliente
   // legítimo envia este tipo (só o motor o tratava); um celular modificado
@@ -299,6 +300,8 @@ function mapEventTypeToVisual(ev) {
     SCARE_RETURN: "scare_return",
     TOKEN_INSERT: "dragon_token_summon",
     DRAGON_TOKEN_SUMMON: "dragon_token_summon",
+    // (1.51.120 Frente B) Sakura — portal da Criatura Mágica.
+    SAKURA_TOKEN_SUMMON: "sakura_token_summon",
     DESTROY: "destroy",
     POWER_REDUCED: null,
     STATUS_SET: null,
@@ -475,7 +478,7 @@ const ULTIMATE_DURATION_MS = Object.freeze({
   summonDragon: 1800, hook: 1600, resurrect: 1400, potion: 2000,
   vampirism: 2000, banish: 1600, poison: 1700, infinitePower: 2500,
   scareReturn: 1750, cometStarfall: 1800, incinerate: 2000,
-  reuseInstant: 1500,
+  reuseInstant: 1500, blackMagic: 1500,
 });
 const FALLBACK_VISUAL_MS = 2500;
 
@@ -901,6 +904,74 @@ export function buildPresentationEnvelope(events = [], action = null, meta = {})
           sourceUid: ev.uid || null,
           targetP: pr.targetP,
           targetI: pr.targetI,
+          fieldPatches: [],
+        });
+        deferBoardApply = true;
+      }
+    }
+    // (1.51.120 Frente B) Bursts das criaturas da Sakura: um visual
+    // por alvo (mesma VFX do offline — Rajada, Baforada, Incendiar,
+    // Raio Duplo). O patch do status viaja COM o visual para a carta
+    // já aparecer com o ícone; o raio deixa o Poder para os eventos
+    // POWER_REDUCTION (como a VINGANÇA acima).
+    if (ev.type === "ON_DESTROY_BURST" && ev.ability === "explosaoGelo") {
+      for (const t of ev.applied || []) {
+        if (t?.p == null) continue;
+        const patch = { targetP: t.p, targetI: t.i, frozen: true, frozenTurns: 1 };
+        fieldPatches.push(patch);
+        visuals.push({
+          kind: "rajada_congelante",
+          ownerP: ev.ownerIdx,
+          sourceUid: ev.uid || null,
+          targetP: t.p,
+          targetI: t.i,
+          fieldPatches: [patch],
+        });
+        deferBoardApply = true;
+      }
+    }
+    if (ev.type === "ON_DESTROY_BURST" && ev.ability === "soproVenenoso") {
+      for (const t of ev.applied || []) {
+        if (t?.p == null) continue;
+        const patch = { targetP: t.p, targetI: t.i, poisoned: true, poisonTurns: 2, poisonedByP: ev.ownerIdx };
+        fieldPatches.push(patch);
+        visuals.push({
+          kind: "baforada_venenosa",
+          ownerP: ev.ownerIdx,
+          sourceUid: ev.uid || null,
+          targetP: t.p,
+          targetI: t.i,
+          fieldPatches: [patch],
+        });
+        deferBoardApply = true;
+      }
+    }
+    if (ev.type === "ON_DESTROY_BURST" && ev.ability === "queimaBrasa") {
+      for (const t of ev.applied || []) {
+        if (t?.p == null) continue;
+        const patch = { targetP: t.p, targetI: t.i, burning: true, burningTurns: 4, burningByP: ev.ownerIdx };
+        fieldPatches.push(patch);
+        visuals.push({
+          kind: "incendiar",
+          type: "ON_DESTROY_BURST",
+          burstBurn: true,
+          ownerP: ev.ownerIdx,
+          sourceUid: ev.uid || null,
+          targetP: t.p,
+          targetI: t.i,
+          fieldPatches: [patch],
+        });
+        deferBoardApply = true;
+      }
+    }
+    if (ev.type === "ON_DESTROY_BURST" && ev.ability === "tempestadeEletrica") {
+      const prs = ev.pendingReductions || [];
+      if (prs.length) {
+        visuals.push({
+          kind: "raio_duplo",
+          ownerP: ev.ownerIdx,
+          sourceUid: ev.uid || null,
+          hits: prs.filter((r) => r && r.targetP != null).map((r) => ({ p: r.targetP, i: r.targetI })),
           fieldPatches: [],
         });
         deferBoardApply = true;
@@ -1399,6 +1470,9 @@ export function applyAuthoritativeAction(room, seat, action, snapshot = null, op
   for (const e of (applied.events || [])) {
     if (!e || typeof e !== "object") continue;
     const pr = e.pendingReduction || e.burst?.pendingReduction;
+    // (1.51.120 Frente B) TEMPESTADE ELÉTRICA: 2 reduções pendentes.
+    const prs = e.pendingReductions || e.burst?.pendingReductions;
+    if (Array.isArray(prs)) for (const x of prs) if (x) burstReductions.push({ ...x, askerSeat: e.ownerIdx ?? seat });
     // O asker do burst é o DONO do campeão destruído (ev.ownerIdx) —
     // não o assento da ação. Sem isso, canOfferReactiveProtection vê
     // defOwner === attOwner (SAME_PLAYER) e a PROTEÇÃO nunca é
@@ -1431,6 +1505,8 @@ export function applyAuthoritativeAction(room, seat, action, snapshot = null, op
       curState = res.state;
       extraEvents.push(...(res.events || []));
       if (res.newPendingReduction) queue.push({ ...res.newPendingReduction, askerSeat: r.targetP });
+      // (1.51.120 Frente B) encadeamento plural (Dragão Cúbico).
+      if (Array.isArray(res.newPendingReductions)) for (const np of res.newPendingReductions) if (np) queue.push({ ...np, askerSeat: r.targetP });
     }
     if (queue.length) remaining = queue;
   }

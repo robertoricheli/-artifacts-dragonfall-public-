@@ -50,6 +50,7 @@ import {
   ensureMarket,
   buyCard,
   buyCosmetic,
+  buyHero,
   refreshTabMarket,
   skinById,
   frameById,
@@ -1947,6 +1948,9 @@ async function saveMarketChange(player, res, extra) {
   if (res.diamonds != null) player.diamonds = res.diamonds;
   if (res.ownedSkins) player.ownedSkins = res.ownedSkins;
   if (res.ownedFrames) player.ownedFrames = res.ownedFrames;
+  // Compra de herói (1.51.120): a posse (só buyHero devolve este
+  // campo; refresh/compra de carta/cosmético não o toca).
+  if (res.ownedHeroes) player.ownedHeroes = res.ownedHeroes;
   const r = await persistPlayer(player, { expectedRevision: Number(player.profileRevision ?? 0) });
   if (!r.ok) return { status: 409, data: { ok: false, error: r.error || "SAVE_FAILED" } };
   return { status: 200, data: marketPayload(r.player, extra) };
@@ -1967,8 +1971,15 @@ async function authMarketRefresh(req, body) {
 async function authMarketBuy(req, body) {
   const { player, error } = await marketPlayer(req);
   if (error) return error;
+  // Herói (1.51.120): { type: "hero", id } — debita 50 moedas.
   // Cosmético (1.51.113): { type: "skin"|"frame", id } — debita
   // diamantes. Carta (legado): { card: nome } — ou { type: "card", id }.
+  if (body?.type === "hero") {
+    const id = String(body?.id || "").trim();
+    const res = buyHero(player, id);
+    if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
+    return saveMarketChange(player, res, { bought: id, type: body.type });
+  }
   if (body?.type === "skin" || body?.type === "frame") {
     const id = String(body?.id || "").trim();
     const res = buyCosmetic(player, body.type, id);
