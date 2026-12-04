@@ -3,7 +3,7 @@
  * Espelho no cliente: artifacts/dragonfall/js/df-achievements-data.js (paridade testada).
  */
 
-const TIER_COINS = [2, 4, 6, 8, 10];
+const TIER_COINS = [5, 10, 15, 20, 25];
 
 /** Famílias: métrica, metas por nível (1–5) e Moedas por nível. */
 export const ACH_FAMILIES = Object.freeze([
