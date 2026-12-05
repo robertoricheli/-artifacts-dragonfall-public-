@@ -70,6 +70,10 @@ ALTER TABLE df_players ADD COLUMN IF NOT EXISTS owned_skins JSONB;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS owned_frames JSONB;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS equipped_skin JSONB;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS equipped_frame TEXT;
+-- Volume de musica e efeitos (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
+-- Contas antigas ficam 50 pelo DEFAULT.
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS music_volume INT NOT NULL DEFAULT 50;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS sfx_volume INT NOT NULL DEFAULT 50;
 CREATE UNIQUE INDEX IF NOT EXISTS df_players_google_sub_key ON df_players (google_sub);
 CREATE TABLE IF NOT EXISTS df_sessions (
   token TEXT PRIMARY KEY,
@@ -147,6 +151,9 @@ function rowToPlayer(row) {
     ownedFrames: row.owned_frames ?? null,
     equippedSkin: row.equipped_skin ?? null,
     equippedFrame: row.equipped_frame ?? null,
+    // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
+    musicVolume: row.music_volume ?? 50,
+    sfxVolume: row.sfx_volume ?? 50,
     profileRevision: Number(row.profile_revision ?? 0),
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
     updatedAt: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
@@ -199,6 +206,9 @@ function playerToRow(p) {
     p.ownedFrames != null ? JSON.stringify(p.ownedFrames) : null,
     p.equippedSkin != null ? JSON.stringify(p.equippedSkin) : null,
     p.equippedFrame ?? null,
+    // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
+    p.musicVolume ?? 50,
+    p.sfxVolume ?? 50,
   ];
 }
 
@@ -247,8 +257,9 @@ export async function pgInsertPlayer(player) {
        avatar_color, avatar_frame, battle_bg,
        diamonds, profile_bg, rank_tier, rank_level, rank_best_tier, rank_best_level,
        placement_done, placement_wins, country, renames_151112,
-       owned_skins, owned_frames, equipped_skin, equipped_frame)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb,$42::jsonb,$43::jsonb,$44)`,
+       owned_skins, owned_frames, equipped_skin, equipped_frame,
+        music_volume, sfx_volume)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb,$42::jsonb,$43::jsonb,$44,$45,$46)`,
     vals,
   );
   return pgGetPlayerById(player.id);
@@ -291,6 +302,7 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         placement_wins = $37, country = $38, renames_151112 = $39,
         owned_skins = $40::jsonb, owned_frames = $41::jsonb,
         equipped_skin = $42::jsonb, equipped_frame = $43,
+        music_volume = $44, sfx_volume = $45,
         updated_at = NOW()
        WHERE id = $1`,
       [
@@ -337,6 +349,9 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         player.ownedFrames != null ? JSON.stringify(player.ownedFrames) : null,
         player.equippedSkin != null ? JSON.stringify(player.equippedSkin) : null,
         player.equippedFrame ?? null,
+        // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
+        player.musicVolume ?? 50,
+        player.sfxVolume ?? 50,
       ],
     );
     await client.query("COMMIT");

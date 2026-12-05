@@ -696,6 +696,10 @@ function playerPublic(p) {
     avatarColor: p.avatarColor || null,
     avatarFrame: normAvatarFrame(p.avatarFrame) || null,
     battleBg: p.battleBg || null,
+    // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50. Conta sem
+    // o campo (todas as antigas) le 50.
+    musicVolume: normVolume(p.musicVolume) ?? 50,
+    sfxVolume: normVolume(p.sfxVolume) ?? 50,
     diamonds: Math.max(0, p.diamonds | 0),
     // (1.51.109) fundo do perfil: TEMPLO DE AZGADIA ("2") por padrão;
     // (1.51.113) CELESTIA ("6") e O FUNDO DO MAR 2 ("7") também valem.
@@ -771,6 +775,16 @@ function normCustomField(v) {
   const s = v.trim();
   if (!s || s.length > 32) return null;
   return s;
+}
+
+/** Volume (1.51.122 item 14, F-AUDIO): inteiro 0-100. Aceita numero ou
+ *  string numerica; invalido e IGNORADO (null), como normCustomField. */
+function normVolume(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.max(0, Math.min(100, Math.trunc(v)));
+  if (typeof v === "string" && /^-?\d+$/.test(v.trim())) {
+    return Math.max(0, Math.min(100, parseInt(v.trim(), 10)));
+  }
+  return null;
 }
 
 /** Fundo do perfil (1.51.109): SÓ o TEMPLO DE AZGADIA fica no jogo
@@ -1545,6 +1559,14 @@ async function authProfile(req, body) {
       if (v != null) player[playerKey] = v;
     }
   }
+  // Volume (1.51.122 item 14, F-AUDIO): musica e efeitos, 0-100.
+  // Invalido e ignorado (normVolume -> null); ausente nao apaga o salvo.
+  for (const [bodyKey, playerKey] of [["musicVolume", "musicVolume"], ["sfxVolume", "sfxVolume"]]) {
+    if (body[bodyKey] != null) {
+      const v = normVolume(body[bodyKey]);
+      if (v != null) player[playerKey] = v;
+    }
+  }
 
   // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2") —
   // qualquer índice que chegue vira "2" (normProfileBg). (1.51.113)
@@ -1790,6 +1812,11 @@ async function authProfileImport(req, body) {
   for (const key of ["avatarColor", "avatarFrame", "battleBg"]) {
     // (1.51.109) a moldura 1 saiu do jogo: "1" vira "2" na escrita.
     const v = key === "avatarFrame" ? normAvatarFrame(body?.[key]) : normCustomField(body?.[key]);
+    if (v != null) customFields[key] = v;
+  }
+  // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
+  for (const key of ["musicVolume", "sfxVolume"]) {
+    const v = normVolume(body?.[key]);
     if (v != null) customFields[key] = v;
   }
   // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2").
