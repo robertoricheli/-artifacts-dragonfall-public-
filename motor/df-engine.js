@@ -469,11 +469,13 @@ export function applyAction(state, action, ctx = {}) {
                     if (hc)
                         hc.bolhas = false;
                 }
+                // (1.51.122 item 9, F-BOLHAS Fix 1): sem visual — o
+                // campeão entra só silenciado; o visual "bolhas" aqui
+                // tocava o cone de Bolhas nas duas telas na invocação.
                 events.push({
                     type: "BOLHAS_CONSUMED",
                     playerId: pid,
                     cardName: champ.name,
-                    visual: "bolhas",
                 });
             }
             // (1.51.6) INVESTIDA: ao entrar, o campeão RECEBE a habilidade na
@@ -727,12 +729,8 @@ export function applyAction(state, action, ctx = {}) {
                 // C-A22: `by` é o ENVENENADOR (killerP), não a vítima.
                 events.push({ type: "POISON_KILL", ...k, by: k.killerP ?? nextPid });
             });
-            // (1.51.121 Frente H) Experimento Rejeitado: o Monstrengo
-            // expirado é anunciado ao motor (SEM PV para o adversário).
-            if (Array.isArray(maint.monstrengoDestroyed)) {
-                for (const k of maint.monstrengoDestroyed)
-                    events.push({ type: "MONSTRENGO_EXPIRED", ...k, by: nextPid });
-            }
+            // (1.51.122 Frente F-Monstrengo) a morte do Monstrengo sai
+            // como POISON_KILL no laço acima (não há mais MONSTRENGO_EXPIRED).
             if (Array.isArray(maint.powerChanges)) {
                 for (const ch of maint.powerChanges) {
                     if (ch?.targetP == null || ch?.targetI == null)

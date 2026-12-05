@@ -2005,19 +2005,10 @@ function expireApodrecidas(state, now = Date.now()) {
     return events;
 }
 function runTurnMaintenance(state, pIdx, limits = LIMITS) {
-    // (1.51.121 Frente H) EXPERIMENTO REJEITADO: o Monstrengo é
-    // destruído quando o turno VOLTA para quem usou a ultimate —
-    // SEM PV para o adversário (espelho do offline start_turn).
-    // Antes de tudo: não conta para o PV passivo nem sofre ticks.
-    const monstrengoDestroyed = [];
-    const mField = state.players[pIdx]?.field || [];
-    for (let i = mField.length - 1; i >= 0; i--) {
-        const c = mField[i];
-        if (c && c.monstrengo && (c.monstrengoOwner ?? -1) === pIdx) {
-            const ch = discardChampionAt(state, pIdx, i);
-            if (ch) monstrengoDestroyed.push({ p: pIdx, i, name: ch.name, uid: ch.uid });
-        }
-    }
+    // (1.51.122 Frente F-Monstrengo) EXPERIMENTO REJEITADO não
+    // tem mais expiração própria: o Monstrengo nasce ENVENENADO
+    // (poisonTurns = 2) e o veneno padrão o destrói na 2ª volta
+    // do turno do dono (ver o laço de veneno abaixo) — sem PV.
     const status = applyTurnStartStatusTicks(state, pIdx);
     const powerChanges = applyMaintenanceCounters(state, pIdx) || [];
     const plan = computeMaintenancePlan(state, pIdx);
@@ -2035,6 +2026,7 @@ function runTurnMaintenance(state, pIdx, limits = LIMITS) {
     const poisonDestroyed = [];
     let poisonVpGain = 0;
     let poisonKillerP = -1;
+    let monstrengoPoisonDied = false;
     const kills = [...plan.poisonKills].sort((a, b) => (a.p !== b.p ? a.p - b.p : b.i - a.i));
     for (const k of kills) {
         const ch = discardChampionAt(state, k.p, k.i);
@@ -2045,7 +2037,14 @@ function runTurnMaintenance(state, pIdx, limits = LIMITS) {
             // destroy_champion, by_pi = poison_by, grant_vp=true).
             const killerP = ch.poisonedByP ?? -1;
             poisonDestroyed.push({ ...k, name: ch.name, burst, killerP });
-            if (killerP >= 0 && killerP !== k.p && !hasNoHonor(ch)) {
+            // (1.51.122 Frente F-Monstrengo) marca a morte do Monstrengo
+            // pelo veneno: ele NÃO conta para o PV passivo do turno
+            // (só quando estava no campo de quem ganha o PV — k.p === pIdx).
+            if (ch.monstrengo && k.p === pIdx) monstrengoPoisonDied = true;
+            // (1.51.122 Frente F-Monstrengo) o Monstrengo morre pelo
+            // veneno SEM dar PV a ninguém (nem ao dono, nem ao
+            // adversário se estiver enfeitiçado no campo dele).
+            if (killerP >= 0 && killerP !== k.p && !hasNoHonor(ch) && !ch.monstrengo) {
                 state.players[killerP].vp = (state.players[killerP].vp ?? 0) + 1;
                 poisonVpGain += 1;
                 poisonKillerP = killerP;
@@ -2053,8 +2052,13 @@ function runTurnMaintenance(state, pIdx, limits = LIMITS) {
         }
     }
     const p = state.players[pIdx];
-    if (plan.passiveVpGain > 0)
-        p.vp += plan.passiveVpGain;
+    // (1.51.122 Frente F-Monstrengo) o Monstrengo morto pelo veneno
+    // NÃO conta para o PV passivo do turno — paridade com o offline,
+    // onde o tick destrói antes do PV passivo (aqui o plano é
+    // calculado antes do descarte, então o ajuste é aqui).
+    const passiveVpGain = Math.max(0, plan.passiveVpGain - (monstrengoPoisonDied ? 1 : 0));
+    if (passiveVpGain > 0)
+        p.vp += passiveVpGain;
     const returned = []; // C-B23: `pulled` removido (nunca setado) — retorno sempre vazio.
     const charmedReturned = returnCharmedChampions(state, pIdx);
     const skipDraw = !!p.skipDraw;
@@ -2069,12 +2073,11 @@ function runTurnMaintenance(state, pIdx, limits = LIMITS) {
     return {
         plan,
         poisonDestroyed,
-        monstrengoDestroyed,
         returned,
         charmedReturned,
         holesExpired: 0,
         statusLogs: status.logs,
-        passiveVpGain: plan.passiveVpGain,
+        passiveVpGain,
         poisonVpGain,
         poisonKillerP,
         burnTicks: burn.ticks,

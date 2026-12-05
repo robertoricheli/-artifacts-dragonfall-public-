@@ -655,15 +655,15 @@ const cubicDragonDef = { name: "DRAGÃO AZUL", power: 2, category: "champion", a
     abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
     onDestroy: null, onEnter: null, composedFace: true };
 ;
-// (1.51.121 Frente H) Monstrengo: SÓ existe via ultimate "Experimento
+// (1.51.122 Frente F-Monstrengo) Monstrengo: SÓ existe via ultimate "Experimento
 // Maléfico" do Zero — nunca em cardDefs (não entra em decks, mercado
 // ou sorteios de carta). Sempre Poder 3; habilidade "Experimento
-// Rejeitado": destruído quando o turno volta para quem usou a
-// ultimate, SEM dar PV ao adversário (a expiração vive em
-// DfRules.runTurnMaintenance, flags monstrengo/monstrengoOwner).
+// Rejeitado": NASCE ENVENENADO (poisonTurns = 2) e o veneno padrão
+// o destrói na 2ª volta do turno do dono, SEM dar PV a ninguém
+// (a morte sai como POISON_KILL; flags monstrengo/monstrengoOwner).
 const monstrengoDef = { name: "MONSTRENGO", power: 3, category: "champion", abilityType: "constant",
     abilityName: "Experimento Rejeitado",
-    abilityDesc: "Após uma rodada, esse campeão é destruído.",
+    abilityDesc: "Começa envenenado e é destruído em 2 rodadas.",
     onDestroy: null, onEnter: null, composedFace: true };
 ;
 // (1.51.120 Frente B) Criaturas da Sakura: SÓ existem via ultimate

@@ -1201,6 +1201,14 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             t.hidden = false;
             t.monstrengo = true;
             t.monstrengoOwner = pid;
+            // (1.51.122 Frente F-Monstrengo) o Monstrengo JÁ NASCE
+            // ENVENENADO: poisonTurns = 2 (o veneno padrão mata em 2
+            // rodadas) e poisonedByP = pid (o dono — o tick do veneno
+            // ancora no dono; o PV é zerado pela exclusão !ch.monstrengo
+            // em runTurnMaintenance).
+            t.poisoned = true;
+            t.poisonTurns = 2;
+            t.poisonedByP = pid;
             events.push({ type: "MONSTRENGO_TRANSFORM", casterIdx: pid, targetP: pid, targetI: ti, origName, origPower, newPower: 3, visual: "ult_experimento" });
             break;
         }
