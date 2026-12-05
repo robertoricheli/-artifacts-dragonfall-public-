@@ -215,20 +215,8 @@ export function rollCosmetics(ownedSkins, ownedFrames, exclude, rng = Math.rando
   return offers;
 }
 
-/**
- * (1.51.122 item 5, F-ARSENAL20) Cartas iniciais FIXAS: todo jogador
- * (conta nova ou antiga) tem EXATAMENTE estas 20 cartas. Nada é
- * sorteado — a ordem é a do pedido do Roberto. O pool de cartas do
- * jogo continua inteiro (122 cartas): o que muda é só a POSSE, e as
- * outras 102 são compradas no mercado com moedas (10 cada).
- */
-export const STARTER_CARDS = Object.freeze([
-  "REI CAVEIRA", "CAVALEIRO DA NOITE", "TIGRE DE GELO", "MAGO DE GELO",
-  "WYVERN", "FERAGROSS", "LILITH", "ELEMENTISTA", "COME PEDRA",
-  "CROCOLOSSO", "MIRA OCULTA", "VEGA", "FAUNO", "AQUÁRIA", "GAROU",
-  "PISTOLEIRA NEON", "BOLA DE FOGO", "ZERO ABSOLUTO", "FORTALECER",
-  "INVESTIDA",
-]);
+/** Cartas iniciais: 7 Campeões Poder 1, 7 Campeões Poder 2, 5 Talentos, 1 Reação. */
+export const STARTER_SHAPE = { champ1: 7, champ2: 7, talent: 5, reaction: 1 };
 
 /** Recompensas por partida (XP + Moedas). */
 export const MATCH_REWARDS = {
@@ -274,9 +262,15 @@ function shuffled(list, rng) {
   return a;
 }
 
-/** Cartas iniciais: devolve cópia nova da lista fixa (ninguém muta a constante). */
-export function starterCards() {
-  return [...STARTER_CARDS];
+export function rollStarter(cardDefs, rng = Math.random) {
+  const pool = playablePool(cardDefs);
+  const out = [];
+  for (const kind of ["champ1", "champ2", "talent", "reaction"]) {
+    const pick = shuffled(pool.filter((c) => cardKind(c) === kind), rng)
+      .slice(0, STARTER_SHAPE[kind]);
+    for (const c of pick) out.push(c.name);
+  }
+  return out;
 }
 
 /** Baralho 1 = cartas iniciais; baralhos 2..5 vazios. */

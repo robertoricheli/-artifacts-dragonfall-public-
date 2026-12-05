@@ -45,7 +45,7 @@ import {
 } from "./df-achievements.mjs";
 import { bootDragonfallEngine } from "./lib/df-node-boot.mjs";
 import {
-  starterCards,
+  rollStarter,
   starterDecks,
   ensureMarket,
   buyCard,
@@ -113,12 +113,9 @@ function unlockAllContext() {
 }
 
 /**
- * Coleção por conta (1.51.122 item 5, F-ARSENAL20): toda conta sem a
- * flag `arsenal151122` passa a ter EXATAMENTE as 20 cartas iniciais
- * fixas (STARTER_CARDS) — migração one-shot, vale para contas novas e
- * antigas. Os baralhos SÓ são criados quando não existem
- * (`customDecks == null`) — baralhos existentes nunca são sobrescritos
- * (1.51.70, item 3) e nunca são podados aqui.
+ * Coleção por conta: toda conta (nova ou antiga) sem `ownedCards` recebe as 20 cartas
+ * iniciais. Os baralhos SÓ são criados quando não existem (`customDecks == null`) —
+ * baralhos existentes nunca são sobrescritos (1.51.70, item 3).
  * Devolve true se o jogador foi alterado (precisa persistir).
  */
 /**
@@ -165,17 +162,13 @@ function ensureCollection(player) {
   let changed = ensureJourneyState(player);
   if (ensureRenames151112(player)) changed = true;
   if (ensureCosmeticsState(player)) changed = true;
-  // (1.51.122 item 5) migração one-shot do arsenal de 20: conta sem a
-  // flag recebe as 20 fixas (mesmo que já tenha um inicial sorteado ou
-  // 122 cartas — a posse passa a ser só as 20; as outras se compram no
-  // mercado). Idempotente: com a flag ligada, nada muda.
-  if (!player.arsenal151122) {
-    player.ownedCards = starterCards();
-    if (player.customDecks == null) player.customDecks = starterDecks(player.ownedCards);
+  if (!Array.isArray(player.ownedCards) || !player.ownedCards.length) {
+    const owned = rollStarter(getCardDefs());
+    player.ownedCards = owned;
+    if (player.customDecks == null) player.customDecks = starterDecks(owned);
     player.coins = Math.max(0, player.coins | 0);
     player.market = null;
     player.collectionEpoch = (player.collectionEpoch | 0) + 1;
-    player.arsenal151122 = 1;
     changed = true;
   }
   if (player.devUnlockAll && ensureDevUnlocks(player, unlockAllContext())) changed = true;
@@ -1754,9 +1747,9 @@ async function authAwardMatchXp(req, body) {
  * aplicar: níveis da jornada em prefixo [1..N] até o nível do XP
  * importado; cada conquista resgatada precisa estar concluída pelos
  * números importados; baralhos passam pelo normalizeCustomDecks sem
- * filtro de coleção (o Godot não tem coleção) e NÃO dão cartas: a
- * posse vem só do inicial de 20 + mercado (1.51.122 item 5); o avatar
- * e os heróis da jornada entram em ownedHeroes.
+ * filtro de coleção (o Godot não tem coleção) e as cartas dos baralhos
+ * entram em ownedCards; o avatar e os heróis da jornada entram em
+ * ownedHeroes.
  */
 async function authProfileImport(req, body) {
   const limited = allowAuthedAttempt(req);
@@ -1829,13 +1822,12 @@ async function authProfileImport(req, body) {
   // Fundo do perfil (1.51.109): só o TEMPLO DE AZGADIA ("2").
   const pb = normProfileBg(body?.profileBg);
   if (pb != null) customFields.profileBg = pb;
-  // Coleção (1.51.122 item 5): a posse NÃO muda aqui — continua a do
-  // jogador (as 20 fixas do inicial + cartas compradas no mercado).
-  // As cartas dos baralhos importados NÃO entram em ownedCards (antes
-  // havia uma união aqui; sem ela, uma conta nova que jogou offline
-  // com 122 cartas importaria as 122 e furaria a regra das 20).
-  // Heróis: união com o avatar e os heróis da jornada resgatada.
+  // Coleção: união do starter com as cartas dos baralhos; heróis:
+  // união com o avatar e os heróis da jornada resgatada.
   const ownedCards = new Set(Array.isArray(player.ownedCards) ? player.ownedCards.map(String) : []);
+  if (decks) {
+    for (const d of decks) for (const c of d.cards || []) if (c != null && String(c) !== "") ownedCards.add(String(c));
+  }
   const ownedHeroes = new Set(Array.isArray(player.ownedHeroes) ? player.ownedHeroes.map(String) : []);
   if (avatarHeroId) ownedHeroes.add(avatarHeroId);
   for (const lv of levels) {
