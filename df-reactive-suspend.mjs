@@ -50,7 +50,7 @@ import { withRoomLock } from "./df-room-store.mjs";
 import { applyAuthoritativeAction, buildProtecaoVisualEnvelope } from "./df-authority.mjs";
 import { buildAiReactiveAnswer, consumeAiReactiveCard } from "./df-server-ai-reactive.mjs";
 
-export const REACTIVE_QUESTION_MS = 7000;
+export const REACTIVE_QUESTION_MS = 5000;
 export const REACTIVE_ANSWER_GRACE_MS = 1000;
 export const REACTIVE_SUSPEND_TIMEOUT_MS = REACTIVE_QUESTION_MS + REACTIVE_ANSWER_GRACE_MS;
 

@@ -85,7 +85,7 @@ export const REACTIVE_QUERY_TO_ANSWER = Object.freeze({
 
 /** Prazo de uma pergunta pré-feita pelo cliente: o mesmo da suspensão
  * (7 s + 1 s de folga, df-reactive-suspend.mjs). */
-export const REACTIVE_CLIENT_QUERY_MS = 8000;
+export const REACTIVE_CLIENT_QUERY_MS = 6000;
 
 /**
  * Tipos delegados — tenta motor; snapshot só se CLIENT_ONLY / NOT_IMPLEMENTED.
