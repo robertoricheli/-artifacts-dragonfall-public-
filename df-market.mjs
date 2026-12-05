@@ -651,6 +651,56 @@ export function buyHero(state, id) {
   };
 }
 
+/* ================= Slots de baralho e troca de nome (1.51.124, item 8) =================
+ * Ofertas FIXAS da aba OUTROS (não entram no sorteio do mercado):
+ * - "Comprar slot de baralho extra": 10 diamantes cada; 1 compra = 2
+ *   slots, 2 = 3 slots, até 5. Com 5 slots, recusa (MAX_DECK_SLOTS).
+ * - "Editar nome": preço em escada 10/30/50... (10 + 20 x compras
+ *   já feitas); cada compra = UMA troca (nameChanges +1).
+ * `state` = { market, diamonds, deckSlots, nameChanges,
+ * nameChangePurchases }. O mercado NÃO muda (ofertas fixas).
+ * Devolvem { ok, coins, diamonds, deckSlots, nameChanges,
+ * nameChangePurchases, market } ou { ok:false, error }.
+ */
+export const DECK_SLOT_PRICE_DIAMONDS = 10;
+export const MAX_DECK_SLOTS = 5;
+export const NAME_CHANGE_BASE_PRICE = 10;
+export const NAME_CHANGE_PRICE_STEP = 20;
+
+export function nameChangePrice(purchases) {
+  return NAME_CHANGE_BASE_PRICE + NAME_CHANGE_PRICE_STEP * Math.max(0, Number(purchases) | 0);
+}
+
+export function buyDeckSlot(state) {
+  const slots = Math.min(MAX_DECK_SLOTS, Math.max(1, Number(state?.deckSlots ?? 1) | 0));
+  if (slots >= MAX_DECK_SLOTS) return { ok: false, error: "MAX_DECK_SLOTS" };
+  if ((state.diamonds | 0) < DECK_SLOT_PRICE_DIAMONDS) return { ok: false, error: "NOT_ENOUGH_DIAMONDS" };
+  return {
+    ok: true,
+    coins: Math.max(0, state.coins | 0),
+    diamonds: (state.diamonds | 0) - DECK_SLOT_PRICE_DIAMONDS,
+    deckSlots: slots + 1,
+    nameChanges: Math.max(0, Number(state?.nameChanges ?? 0) | 0),
+    nameChangePurchases: Math.max(0, Number(state?.nameChangePurchases ?? 0) | 0),
+    market: state?.market ?? null,
+  };
+}
+
+export function buyNameChange(state) {
+  const purchases = Math.max(0, Number(state?.nameChangePurchases ?? 0) | 0);
+  const price = nameChangePrice(purchases);
+  if ((state.diamonds | 0) < price) return { ok: false, error: "NOT_ENOUGH_DIAMONDS" };
+  return {
+    ok: true,
+    coins: Math.max(0, state.coins | 0),
+    diamonds: (state.diamonds | 0) - price,
+    deckSlots: Math.min(MAX_DECK_SLOTS, Math.max(1, Number(state?.deckSlots ?? 1) | 0)),
+    nameChanges: Math.max(0, Number(state?.nameChanges ?? 0) | 0) + 1,
+    nameChangePurchases: purchases + 1,
+    market: state?.market ?? null,
+  };
+}
+
 /**
  * Atualizar mercado (manual) de UMA aba (1.51.113): escada 1ª=1, 2ª=2,
  * 3ª=4 moedas, no máximo 3 por ciclo POR ABA; a 4ª tentativa no mesmo

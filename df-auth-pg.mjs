@@ -46,6 +46,14 @@ ALTER TABLE df_players ADD COLUMN IF NOT EXISTS battle_bg TEXT;
 -- /auth/me via rankPublic(); as colunas rank_* abaixo existem para
 -- consulta/administração e NÃO são a fonte do rank exibido.
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS diamonds INT NOT NULL DEFAULT 0;
+-- Slots de baralho e trocas de nome (1.51.124, item 8): deck_slots
+-- (1..5, 1 = só o slot 1 editável), name_changes (trocas compradas
+-- e ainda não usadas) e name_change_purchases (compras feitas —
+-- base do preço da escada 10/30/50...). Contas antigas leem
+-- 1/0/0: o item vale para todos desde já, sem migração (item 9).
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS deck_slots INT NOT NULL DEFAULT 1;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS name_changes INT NOT NULL DEFAULT 0;
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS name_change_purchases INT NOT NULL DEFAULT 0;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS profile_bg TEXT;
 -- País do jogador (1.51.103 item 2, frente F2): ISO 3166-1 alpha-3
 -- maiúsculo ("BRA"); NULL = não escolhido. Contas antigas ficam NULL.
@@ -154,6 +162,10 @@ function rowToPlayer(row) {
     ownedFrames: row.owned_frames ?? null,
     equippedSkin: row.equipped_skin ?? null,
     equippedFrame: row.equipped_frame ?? null,
+    // Slots de baralho e trocas de nome (1.51.124, item 8).
+    deckSlots: Number(row.deck_slots ?? 1),
+    nameChanges: Number(row.name_changes ?? 0),
+    nameChangePurchases: Number(row.name_change_purchases ?? 0),
     // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
     musicVolume: row.music_volume ?? 50,
     sfxVolume: row.sfx_volume ?? 50,
@@ -308,6 +320,7 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         owned_skins = $40::jsonb, owned_frames = $41::jsonb,
         equipped_skin = $42::jsonb, equipped_frame = $43,
         music_volume = $44, sfx_volume = $45, arsenal_151122 = $46,
+        deck_slots = $47, name_changes = $48, name_change_purchases = $49,
         updated_at = NOW()
        WHERE id = $1`,
       [
@@ -359,6 +372,10 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         player.sfxVolume ?? 50,
         // (1.51.122 item 5, F-ARSENAL20) flag one-shot do arsenal de 20.
         Number(player.arsenal151122 ?? 0),
+        // Slots de baralho e trocas de nome (1.51.124, item 8).
+        Math.min(5, Math.max(1, Number(player.deckSlots ?? 1) | 0)),
+        Math.max(0, Number(player.nameChanges ?? 0) | 0),
+        Math.max(0, Number(player.nameChangePurchases ?? 0) | 0),
       ],
     );
     await client.query("COMMIT");

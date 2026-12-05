@@ -1357,6 +1357,56 @@ export function applyAuthoritativeAction(room, seat, action, snapshot = null, op
     }
   }
 
+  // C-A08 (1.51.124 item 14): a EXAUSTÃO de uma instantânea AUTOMÁTICA
+  // invocada por HUMANO — o defensor é perguntado ANTES da habilidade
+  // resolver (o campeão só entra na retomada). Antes, o SUMMON aplicava
+  // com applyActionWithOnEnter: o auto-resolve consumia o
+  // ON_ENTER_PENDING e o ack chegava sem ele — o cliente nunca
+  // perguntava e o defensor nunca via o box (só habilidades com mira,
+  // modo "target", deixavam o pending sobreviver). O teste é o mesmo do
+  // maybeSuspendAiAction (trial com applyAction puro → pending → plan
+  // modo "auto" → abilityType "instant" → canOfferExaustao); a retomada
+  // já existe (exaustaoAuto em df-reactive-suspend.mjs: SIM entra sem a
+  // instantânea, NÃO resolve com o auto). Precedente GRAVE 3: o SERVIDOR
+  // decide e pergunta SEMPRE — nada depende do celular do atacante.
+  // opts.resume: nunca re-suspender.
+  if (shaped.type === "SUMMON" && !room.mpPendingReactive && !opts?.resume) {
+    const defSeat = 1 - seat;
+    const card = state.players?.[seat]?.hand?.[shaped.handIdx];
+    if (card && !card.summonRitual) {
+      try {
+        const trial = DfEngine.applyAction(DfEngine.cloneState(state),
+          { ...shaped }, { rng: roomActionRng(room, seat) });
+        const pending = trial?.events?.find((e) => e?.type === "ON_ENTER_PENDING");
+        if (trial?.ok && pending && pending.fieldIdx != null) {
+          const plan = DfEffects?.planOnEnter?.(trial.state, seat, pending.fieldIdx);
+          const champ = trial.state?.players?.[seat]?.field?.[pending.fieldIdx];
+          if (plan?.ok && plan.mode === "auto" && champ && champ.abilityType === "instant"
+              && DfRules?.canOfferExaustao?.(state, defSeat, seat)?.ok) {
+            const exaustaoCtx = {
+              casterIdx: seat,
+              fieldIdx: pending.fieldIdx,
+              onEnter: champ.onEnter || "",
+              abilityName: champ.abilityName || card?.abilityName || "",
+              championName: champ.name || card?.name || "",
+            };
+            return {
+              ok: true, suspended: true, suspendKind: "exaustaoAuto",
+              deferredAction: shaped, defenderSeat: defSeat, askerSeat: seat,
+              committed: false,
+              state, events: [],
+              suspendSpec: {
+                kind: "exaustaoAuto",
+                deferredAction: shaped, defenderSeat: defSeat, askerSeat: seat,
+                exaustaoCtx,
+              },
+            };
+          }
+        }
+      } catch (e) { /* sem suspensão: o SUMMON segue normal abaixo */ }
+    }
+  }
+
   /** CLIENT_ONLY / estado idêntico = motor não aplicou — não promover. */
   function isClientOnlyNoop(applied, before) {
     if (!applied?.ok || !applied.state?.players) return true;

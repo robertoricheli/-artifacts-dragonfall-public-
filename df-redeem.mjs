@@ -20,6 +20,11 @@ const PRODUCTION_TABLE = Object.freeze([
     salt: "e72105540aa9907ebf51af10f19a3be9",
     hash: "3738ede988859a9b0b9e1c01ba953e452e0d3a5828c153256b06b3409382fd48",
   }),
+  Object.freeze({
+    id: "promo-1000-diamantes",
+    salt: "e6d91f79aa6c929d9606f99743e0e118",
+    hash: "c33d48e11f57cc8ebbad662f79fb957ec2c4bcba858f78572d91d58c14dc43dc",
+  }),
 ]);
 
 export const PROMO_COINS = 16;
@@ -28,6 +33,7 @@ export const DEV_LEVEL = 200;
 
 export const REDEEM_REWARDS = Object.freeze({
   "promo-2026": Object.freeze({ type: "coins", coins: PROMO_COINS, diamonds: 0 }),
+  "promo-1000-diamantes": Object.freeze({ type: "diamonds", diamonds: 1000 }),
   "dev-all": Object.freeze({ type: "dev", coins: DEV_COINS, level: DEV_LEVEL, diamonds: 0 }),
 });
 
@@ -95,6 +101,9 @@ export function rewardDescription(codeId, rewards = activeRedeemRewards()) {
   if (!r) return null;
   if (r.type === "dev") {
     return { type: "dev", coins: r.coins | 0, diamonds: r.diamonds | 0, level: r.level, allCards: true, allHeroes: true };
+  }
+  if (r.type === "diamonds") {
+    return { type: "diamonds", diamonds: r.diamonds | 0 };
   }
   return { type: "coins", coins: r.coins | 0, diamonds: r.diamonds | 0 };
 }

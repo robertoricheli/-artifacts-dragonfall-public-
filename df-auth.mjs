@@ -51,6 +51,8 @@ import {
   buyCard,
   buyCosmetic,
   buyHero,
+  buyDeckSlot,
+  buyNameChange,
   refreshTabMarket,
   skinById,
   frameById,
@@ -708,6 +710,11 @@ function playerPublic(p) {
     musicVolume: normVolume(p.musicVolume) ?? 50,
     sfxVolume: normVolume(p.sfxVolume) ?? 50,
     diamonds: Math.max(0, p.diamonds | 0),
+    // Slots de baralho e trocas de nome (1.51.124, item 8): contas
+    // antigas leem 1/0/0 — o item vale para todos desde já (item 9).
+    deckSlots: Math.min(5, Math.max(1, Number(p.deckSlots ?? 1) | 0)),
+    nameChanges: Math.max(0, Number(p.nameChanges ?? 0) | 0),
+    nameChangePurchases: Math.max(0, Number(p.nameChangePurchases ?? 0) | 0),
     // (1.51.109) fundo do perfil: TEMPLO DE AZGADIA ("2") por padrão;
     // (1.51.113) CELESTIA ("6") e O FUNDO DO MAR 2 ("7") também valem.
     // Conta sem o campo (todas as antigas — o campo é novo no
@@ -1632,7 +1639,35 @@ async function authProfile(req, body) {
     const name = String(body.displayName).trim();
     if (player.displayNameLocked) {
       if (name !== player.displayName) {
-        return { status: 403, data: { ok: false, error: "NAME_LOCKED" } };
+        // (1.51.124, item 8b) nome travado + troca comprada: a troca
+        // é gasta aqui (nameChanges -1) e o nome novo vale, com a
+        // mesma validação/reserva de nome do primeiro nome — o nome
+        // continua travado depois da troca.
+        if ((Number(player.nameChanges ?? 0) | 0) <= 0) {
+          return { status: 403, data: { ok: false, error: "NAME_LOCKED" } };
+        }
+        if (!isValidDisplayName(name)) {
+          return { status: 400, data: { ok: false, error: "BAD_NAME" } };
+        }
+        const key = name.toLowerCase();
+        const existing = await getDisplayNameOwner(key);
+        if (existing && existing !== player.id) {
+          return { status: 409, data: { ok: false, error: "NAME_TAKEN" } };
+        }
+        try {
+          await updateDisplayName(player.id, player.displayName, name);
+        } catch (e) {
+          if (String(e?.message || e) === "NAME_TAKEN") {
+            return { status: 409, data: { ok: false, error: "NAME_TAKEN" } };
+          }
+          throw e;
+        }
+        const owner = await getDisplayNameOwner(key);
+        if (!owner || owner !== player.id) {
+          return { status: 409, data: { ok: false, error: "NAME_TAKEN" } };
+        }
+        player.displayName = name;
+        player.nameChanges = Math.max(0, (Number(player.nameChanges ?? 0) | 0) - 1);
       }
       /* mesmo nome já bloqueado — ignora (permite sync de baralhos/XP no mesmo PATCH) */
     } else {
@@ -1986,6 +2021,11 @@ async function saveMarketChange(player, res, extra) {
   // Compra de herói (1.51.120): a posse (só buyHero devolve este
   // campo; refresh/compra de carta/cosmético não o toca).
   if (res.ownedHeroes) player.ownedHeroes = res.ownedHeroes;
+  // Slots de baralho e troca de nome (1.51.124, item 8): só
+  // buyDeckSlot/buyNameChange devolvem estes campos.
+  if (res.deckSlots != null) player.deckSlots = res.deckSlots;
+  if (res.nameChanges != null) player.nameChanges = res.nameChanges;
+  if (res.nameChangePurchases != null) player.nameChangePurchases = res.nameChangePurchases;
   const r = await persistPlayer(player, { expectedRevision: Number(player.profileRevision ?? 0) });
   if (!r.ok) return { status: 409, data: { ok: false, error: r.error || "SAVE_FAILED" } };
   return { status: 200, data: marketPayload(r.player, extra) };
@@ -2020,6 +2060,20 @@ async function authMarketBuy(req, body) {
     const res = buyCosmetic(player, body.type, id);
     if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
     return saveMarketChange(player, res, { bought: id, type: body.type, slot: res.slot });
+  }
+  // Slots de baralho e troca de nome (1.51.124, item 8 — aba OUTROS):
+  // { type: "deck_slot" } = +1 slot por 10 diamantes (máx. 5);
+  // { type: "name_change" } = +1 troca de nome, preço em escada
+  // 10/30/50... (10 + 20 x compras já feitas).
+  if (body?.type === "deck_slot") {
+    const res = buyDeckSlot(player);
+    if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
+    return saveMarketChange(player, res, { bought: "deck_slot", type: body.type, deckSlots: res.deckSlots });
+  }
+  if (body?.type === "name_change") {
+    const res = buyNameChange(player);
+    if (!res.ok) return { status: 400, data: { ...marketPayload(player), ok: false, error: res.error } };
+    return saveMarketChange(player, res, { bought: "name_change", type: body.type, nameChanges: res.nameChanges });
   }
   const name = String(body?.card ?? body?.id ?? "").trim();
   const res = buyCard(player, name, getCardDefs());

@@ -111,7 +111,7 @@ function armTimerWithRemaining(room, io, hooks, pendente) {
 }
 
 /** Envelope de retomada: mesmo formato do game_action (seq novo, estado cheio). */
-async function broadcastResume(room, io, hooks, action, state, events, logAction) {
+async function broadcastResume(room, io, hooks, action, state, events, logAction, presentationEnvelope) {
   if (!room.eventLog) room.eventLog = [];
   room.actionSeq += 1;
   if (logAction) {
@@ -124,6 +124,10 @@ async function broadcastResume(room, io, hooks, action, state, events, logAction
     authoritativeState: state || null,
     events: events || [],
     turnDeadline: room.turnDeadline || null,
+    // (1.51.124 item 14) visuais da retomada (só quando o chamador
+    // os passa — ex.: a instantânea AUTO do exaustaoAuto NÃO, que
+    // resolve na retomada e ainda não tocou em nenhuma tela).
+    presentationEnvelope: presentationEnvelope || undefined,
     // (Lote F, t_865) a retomada é transição crítica: o cliente aplica o
     // estado cheio de forma síncrona em `_apply_cancelled_ult` (e o
     // `_do_ultimate_*` depois da intro/VFX); um patch cairia na fila
@@ -869,7 +873,25 @@ async function applyDeferred(room, io, hooks, pendente, action, opts) {
     const opened = await openReactiveSuspension(room, io, hooks, spec);
     return { status: opened.status === "waiting" ? "waiting" : "done", qid: opened.qid };
   }
-  await broadcastResume(room, io, hooks, clean, result.state, result.events || [], clean);
+  // (1.51.124 item 14 — exaustaoAuto): a retomada do SUMMON humano.
+  // NÃO (sem noOnEnterAuto): a instantânea AUTO resolve agora e o
+  // visual dela ainda não tocou em nenhuma tela — levar o envelope
+  // da retomada, senão a animação da habilidade some nos dois lados
+  // (o envelope da retomada não os levava). SIM (noOnEnterAuto): a
+  // habilidade foi cancelada — o ON_ENTER_PENDING que o apply puro
+  // emite é resto da pergunta já respondida; sem ele o cliente não
+  // pergunta de novo. Só vale para exaustaoAuto: nas outras retomadas
+  // o visual já tocou DURANTE a pergunta (U-B07) e re-emitir duplicaria.
+  let resumeEvents = result.events || [];
+  let resumeEnvelope = undefined;
+  if (pendente?.kind === "exaustaoAuto") {
+    if (opts?.noOnEnterAuto) {
+      resumeEvents = resumeEvents.filter((e) => e?.type !== "ON_ENTER_PENDING");
+    } else {
+      resumeEnvelope = result.presentationEnvelope || undefined;
+    }
+  }
+  await broadcastResume(room, io, hooks, clean, result.state, resumeEvents, clean, resumeEnvelope);
   return afterAiResume(room, io, hooks, pendente, result);
 }
 
