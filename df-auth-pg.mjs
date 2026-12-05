@@ -64,6 +64,8 @@ ALTER TABLE df_players ADD COLUMN IF NOT EXISTS google_sub TEXT;
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'email';
 -- (1.51.112) flag one-shot da migração de renomes (baralhos + coleção).
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS renames_151112 INT NOT NULL DEFAULT 0;
+-- (1.51.122 item 5, F-ARSENAL20) flag one-shot da migração do arsenal de 20.
+ALTER TABLE df_players ADD COLUMN IF NOT EXISTS arsenal_151122 INT NOT NULL DEFAULT 0;
 -- Cosméticos (1.51.113): posse e equipagem. Contas antigas ficam NULL
 -- (ausente) até a primeira escrita; a leitura normaliza para []/{}/null.
 ALTER TABLE df_players ADD COLUMN IF NOT EXISTS owned_skins JSONB;
@@ -147,6 +149,7 @@ function rowToPlayer(row) {
     country: row.country ?? null,
     placementWins: row.placement_wins ?? 0,
     renames151112: Number(row.renames_151112 ?? 0),
+    arsenal151122: Number(row.arsenal_151122 ?? 0),
     ownedSkins: row.owned_skins ?? null,
     ownedFrames: row.owned_frames ?? null,
     equippedSkin: row.equipped_skin ?? null,
@@ -209,6 +212,8 @@ function playerToRow(p) {
     // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
     p.musicVolume ?? 50,
     p.sfxVolume ?? 50,
+    // (1.51.122 item 5, F-ARSENAL20) flag one-shot do arsenal de 20.
+    Number(p.arsenal151122 ?? 0),
   ];
 }
 
@@ -258,8 +263,8 @@ export async function pgInsertPlayer(player) {
        diamonds, profile_bg, rank_tier, rank_level, rank_best_tier, rank_best_level,
        placement_done, placement_wins, country, renames_151112,
        owned_skins, owned_frames, equipped_skin, equipped_frame,
-        music_volume, sfx_volume)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb,$42::jsonb,$43::jsonb,$44,$45,$46)`,
+        music_volume, sfx_volume, arsenal_151122)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15::timestamptz,$16::jsonb,$17,$18::jsonb,$19,$20::jsonb,$21::jsonb,$22::jsonb,$23,$24,$25::jsonb,$26::jsonb,$27::jsonb,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41::jsonb,$42::jsonb,$43::jsonb,$44,$45,$46,$47)`,
     vals,
   );
   return pgGetPlayerById(player.id);
@@ -302,7 +307,7 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         placement_wins = $37, country = $38, renames_151112 = $39,
         owned_skins = $40::jsonb, owned_frames = $41::jsonb,
         equipped_skin = $42::jsonb, equipped_frame = $43,
-        music_volume = $44, sfx_volume = $45,
+        music_volume = $44, sfx_volume = $45, arsenal_151122 = $46,
         updated_at = NOW()
        WHERE id = $1`,
       [
@@ -352,6 +357,8 @@ export async function pgUpdatePlayer(player, { expectedRevision } = {}) {
         // Volume (1.51.122 item 14, F-AUDIO): 0-100, padrao 50.
         player.musicVolume ?? 50,
         player.sfxVolume ?? 50,
+        // (1.51.122 item 5, F-ARSENAL20) flag one-shot do arsenal de 20.
+        Number(player.arsenal151122 ?? 0),
       ],
     );
     await client.query("COMMIT");
