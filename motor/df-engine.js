@@ -235,6 +235,11 @@ export function validateAction(state, action, ctx = {}) {
             // (1.51.121 item 15) SILENCIADO PODE receber INVESTIDA e
             // CORROMPER (revoga 1.51.96 item 13a). Recusado SEM consumir
             // o talento (B-N04/B-N05) só nos demais vetos.
+            // (1.51.126 item 16) o URSO PESADO nunca é alvo de
+            // INVESTIDA (nome + flag, igual à ursificação) — mesma
+            // rejeição, sem consumir o talento.
+            if (te === "investidaTalento" && (target.urso_pesado || target.name === "URSO PESADO"))
+                return { ok: false, code: "INVALID_TARGET" };
             return { ok: true, code: "OK" };
         }
         case T.TALENT_AUTO: {
@@ -1258,6 +1263,16 @@ export function autoOnEnterResolution(state, casterIdx, fieldIdx, plan, rng = Ma
             pool = pool.filter(({ p, i }) => {
                 const c = state.players[p]?.field?.[i];
                 return c && c.name !== "URSO PESADO" && !c.urso_pesado;
+            });
+        }
+        if (ability === "fortalecer" || ability === "fortalecerTalento") {
+            // (1.51.126 item 18) a IA nunca fortalece um
+            // ENVENENADO: o veneno o destrói e o +1 é jogado
+            // fora. O humano escolhe o alvo à mão (fora da mira
+            // automática).
+            pool = pool.filter(({ p, i }) => {
+                const c = state.players[p]?.field?.[i];
+                return c && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0;
             });
         }
         if (pool.length) {

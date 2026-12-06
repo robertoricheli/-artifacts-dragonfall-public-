@@ -168,6 +168,12 @@ function onlyP1Targets(state, seat, oe) {
     const valid = foes.filter((t) => !(t.c.barrier || t.c.barrierPermanent));
     return valid.length > 0 && valid.every((t) => (t.c.currentPower ?? t.c.power ?? 0) === 1);
   }
+  if (oe === "prisaoPrismatica") {
+    // (1.51.126 item 15) a Prisão só vale em P2+: sem um P2+
+    // ainda sem prisão, não há alvo válido — nem com P1 +
+    // APODRECIDA (Poder 0) nem com o único P2+ já preso.
+    return !foes.some((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.prisaoPrismatica);
+  }
   return foes.every((t) => (t.c.currentPower ?? t.c.power ?? 0) === 1);
 }
 
@@ -327,6 +333,8 @@ function freeAttackKillPossible(state, seat) {
     if (!a || a.tapped || a.podridao || a.name === "APODRECIDA") return;
     if ((a.currentPower ?? a.power ?? 0) < 2) return;
     if (hasInvestida(a)) return;
+    // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
+    if (a.urso_pesado || a.name === "URSO PESADO") return;
     valid.push({ a, i });
   });
   if (!valid.length) return null;
@@ -353,9 +361,12 @@ function investidaTalentWorthIt(state, seat) {
   const pl = state.players[seat];
   if (!pl) return false;
   // (1.51.121 item 15, F-AI1) silenciado PODE receber Investida.
+  // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA —
+  // sem ele, a IA não desperdiça o talento.
   const hasAlly = (pl.field || []).some((a) => a && !a.tapped
     && !(a.podridao || a.name === "APODRECIDA")
-    && (a.currentPower ?? a.power ?? 0) >= 2 && !hasInvestida(a));
+    && (a.currentPower ?? a.power ?? 0) >= 2 && !hasInvestida(a)
+    && !a.urso_pesado && a.name !== "URSO PESADO");
   if (!hasAlly) return false;
   if (!foesExcludingCharmed(state, seat).length) return true;
   return freeAttackKillPossible(state, seat) != null;
@@ -477,7 +488,11 @@ function onEnterUsable(state, seat, oe, actionsAfter = 0) {
     case "mordidaVenenosa":
     case "fumacaToxica": return hasUnpoisonedFoe(state, seat);
     case "rajadaCongelante": return enemyFc > 0;
-    case "prisaoPrismatica": return hasUnimprisonedFoe(state, seat);
+    case "prisaoPrismatica":
+      // (1.51.126 item 15) nunca em P1 e nunca 2x: só vale com
+      // um P2+ ainda sem prisão (espelho de ai_brain.gd).
+      return foesExcludingCharmed(state, seat).some((t) =>
+        (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.prisaoPrismatica);
     case "bolaDeFogo": return hasBolaTarget(state, seat);
     case "incendiar": return hasUnburnedNonBarrierFoe(state, seat);
     case "necromancia": return (pl?.discard?.length || 0) > 0;
@@ -487,7 +502,10 @@ function onEnterUsable(state, seat, oe, actionsAfter = 0) {
       return (pl?.ultimateUses ?? 0) < maxUlt && !pl?.usedUltimateThisTurn;
     }
     case "invokeDragon": return fc < MAX_FIELD - 1;
-    case "fortalecer": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
+    case "fortalecer":
+      // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
+      // destrói e o +1 é jogado fora.
+      return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
     case "ursificacao": return fc > 0;
     case "devorar": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
     // (1.51.121 item 12, F-AI1) nunca em quem já tem SEM HONRA
@@ -774,8 +792,11 @@ export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
   if (oe === "forja") score += 7;
   if (oe === "fortalecer") {
     const allies = pl.field || [];
-    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.podridao || c.name === "APODRECIDA"))) score += 14;
-    else if (allies.some((c) => c && !(c.podridao || c.name === "APODRECIDA"))) score += 4;
+    // (1.51.126 item 18) o P1 do bônus (+14) e o aliado do +4
+    // não podem ser ENVENENADOS: o veneno os destrói e o +1 é
+    // jogado fora.
+    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 14;
+    else if (allies.some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 4;
   }
   if (oe === "devorar") {
     const allies = pl.field || [];
@@ -1236,7 +1257,9 @@ function scoreTalentStart(state, seat, action) {
   }
   if (te === "missemagicos") return enemyFc > 0 ? 44 : -9999;
   if (te === "fortalecerTalento") {
-    const ok = (pl.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
+    // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
+    // destrói e o +1 é jogado fora.
+    const ok = (pl.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
     return ok ? 32 : -9999;
   }
   return 8;
@@ -1512,7 +1535,9 @@ export function pickOnEnterResolution(state, seat, ability, casterIdx, fieldIdx)
     let allies = gatherAlly(() => true);
     // S2-M14: FORTALECER nunca mira apodrecida; URSIFICAÇÃO nunca mira urso
     // (o motor recusa — a ação seria desperdiçada).
-    if (ability === "fortalecer") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "APODRECIDA"));
+    // (1.51.126 item 18) FORTALECER nunca mira ENVENENADO: o
+    // veneno o destrói e o +1 é jogado fora.
+    if (ability === "fortalecer") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "APODRECIDA") && (t.c.poisonTurns ?? (t.c.poisoned ? 1 : 0)) === 0);
     if (ability === "ursificacao") allies = allies.filter((t) => t.c.name !== "URSO PESADO" && !t.c.urso_pesado);
     // R-08 (offline auto_pick_uid, game_state.gd:2178): DEVORAR nunca
     // mira a APODRECIDA (Poder 0) — o motor recusa (INVALID_TARGET,
@@ -1646,6 +1671,7 @@ export function listTalentPlays(state, seat) {
       let bestP = Infinity;
       (pl.field || []).forEach((ch, fi) => {
         if (!ch || ch.podridao || ch.name === "APODRECIDA") return;
+        if ((ch.poisonTurns ?? (ch.poisoned ? 1 : 0)) > 0) return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < bestP) {
           bestP = pw;
@@ -1665,6 +1691,8 @@ export function listTalentPlays(state, seat) {
         if (!ch || ch.tapped || ch.podridao || ch.name === "APODRECIDA") return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < 2 || hasInvestida(ch)) return;
+        // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
+        if (ch.urso_pesado || ch.name === "URSO PESADO") return;
         pool.push({ i: fi, pw });
       });
       if (!pool.length) continue;
@@ -1850,6 +1878,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     field.forEach((c, i) => {
       if (!c) return;
       if (c.podridao || c.name === "APODRECIDA") return;
+      if ((c.poisonTurns ?? (c.poisoned ? 1 : 0)) > 0) return;
       const pw = c.currentPower ?? c.power ?? 0;
       if (pw < best) {
         best = pw;
@@ -1944,6 +1973,12 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
       if ((c.onEnter === "bolhas" || c.onEnter === "pesadelo") && usedThisTurn.includes(c.onEnter))
         return;
       if (c.onEnter === "trocaInjusta" && !hasFoePower(state, seat, 2))
+        return;
+      // (1.51.126 item 15) a PRISÃO também ganha a checagem: sem
+      // um P2+ ainda sem prisão, o re-disparo cairia no P1 — esse
+      // candidato é pulado, e o próximo vale.
+      if (c.onEnter === "prisaoPrismatica" && !foesExcludingCharmed(state, seat).some((t) =>
+        (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.prisaoPrismatica))
         return;
       idx = i;
     });

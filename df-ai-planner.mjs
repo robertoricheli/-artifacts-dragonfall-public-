@@ -268,8 +268,15 @@ function _onlyP1Targets(state, pi, oe) {
     const valid = foes.filter((c) => !hasBarrier(c));
     return valid.length > 0 && valid.every((c) => powerOf(c) === 1);
   }
-  if (["mordidaVenenosa", "rajadaCongelante", "fumacaToxica", "prisaoPrismatica"].includes(oe)) {
+  if (["mordidaVenenosa", "rajadaCongelante", "fumacaToxica"].includes(oe)) {
     return foes.every((c) => powerOf(c) === 1);
+  }
+  if (oe === "prisaoPrismatica") {
+    // (1.51.126 item 15) a Prisão só vale em P2+: sem um P2+
+    // ainda sem prisão, não há alvo válido — nem com P1 +
+    // APODRECIDA (Poder 0, que o `every === 1` não via) nem com
+    // o único P2+ já preso e um P1 livre.
+    return !foes.some((c) => powerOf(c) >= 2 && !(c?.prisaoPrismatica ?? c?.prision ?? false));
   }
   return false;
 }
@@ -574,11 +581,14 @@ function _freeAttackSameKill(state, pi, dec) {
   if (!att || att.tapped || isApodrecida(att)) return false;
   if (powerOf(att) < 2) return false;
   if (constOf(att) === "investida") return false;
+  // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
+  if (att.urso_pesado || att.name === "URSO PESADO") return false;
   if (frozenTurns(att) > 0 || hasCharm(att)) return false;
   // O motor dá o ataque livre ao aliado mais forte válido.
   let pick = null;
   for (const c of mine) {
     if (!c || isApodrecida(c) || c.tapped) continue;
+    if (c.urso_pesado || c.name === "URSO PESADO") continue;
     if (!pick || powerOf(c) > powerOf(pick)) pick = c;
   }
   if (!pick || String(pick.uid) !== String(att.uid)) return false;
@@ -1537,7 +1547,9 @@ export function onEnterUsable(state, pi, oe, cost = 0, extra = null) {
     case "rajadaCongelante":
       return foes.length > 0;
     case "prisaoPrismatica":
-      return foes.some((c) => !c.prisaoPrismatica);
+      // (1.51.126 item 15) nunca em P1 e nunca 2x: só vale com
+      // um P2+ ainda sem prisão (espelho de ai_brain.gd).
+      return foes.some((c) => powerOf(c) >= 2 && !c.prisaoPrismatica);
     case "bolaDeFogo":
       return foes.some((c) => !hasBarrier(c));
     case "incendiar":
@@ -1553,7 +1565,9 @@ export function onEnterUsable(state, pi, oe, cost = 0, extra = null) {
     case "invokeDragon":
       return allies.length < 6 - 1;
     case "fortalecer":
-      return allies.some((c) => c && !isApodrecida(c));
+      // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
+      // destrói e o +1 é jogado fora.
+      return allies.some((c) => c && !isApodrecida(c) && poisonTurns(c) === 0);
     case "ursificacao": case "devorar":
       return allies.length > 0;
     case "corromper":
@@ -1655,7 +1669,9 @@ function _talentUsable(state, pi, eff, cost = 0) {
       }
       return foes.some((c) => powerOf(c) !== 1 && poisonTurns(c) === 0);
     case "prisaoPrismaticaTalento":
-      return foes.some((c) => powerOf(c) !== 1 && !(c?.prisaoPrismatica ?? c?.prision ?? false));
+      // (1.51.126 item 15) só P2+: o `!== 1` deixava a APODRECIDA
+      // (Poder 0) passar e a mira caía no P1.
+      return foes.some((c) => powerOf(c) >= 2 && !(c?.prisaoPrismatica ?? c?.prision ?? false));
     case "zeroAbsoluto":
       return foes.some((c) => frozenTurns(c) > 0 || powerOf(c) >= 2);
     case "medoTalento":
@@ -1663,7 +1679,9 @@ function _talentUsable(state, pi, eff, cost = 0) {
     case "chuvaDeCometas":
       return foes.length > allies.length;
     case "fortalecerTalento":
-      return allies.some((c) => c && !isApodrecida(c));
+      // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
+      // destrói e o +1 é jogado fora.
+      return allies.some((c) => c && !isApodrecida(c) && poisonTurns(c) === 0);
     case "corromperTalento":
       // (1.51.121 item 12, F-AI1) nunca em SEM HONRA natural.
       // (Item 15) silenciado PODE receber o status.
@@ -1787,6 +1805,10 @@ function _reuseCandidateOk(state, pi, c) {
   const oe = String(c?.onEnter || "");
   if ((oe === "bolhas" || oe === "pesadelo") && bolhasSet(state).has(oe)) return false;
   if (oe === "trocaInjusta" && !onEnterUsable(state, pi, oe)) return false;
+  // (1.51.126 item 15) a PRISÃO também ganha a checagem: reutilizá-la
+  // sem um P2+ sem prisão gasta a Ultimate à toa (o re-disparo cairia
+  // no P1). Espelho de ai_brain.gd `_reuse_candidate_ok`.
+  if (oe === "prisaoPrismatica" && !onEnterUsable(state, pi, oe)) return false;
   return true;
 }
 
@@ -1801,6 +1823,8 @@ function _freeAttackKillPossible(state, pi) {
     if (powerOf(a) < 2) continue;
     // (1.51.55 item 6) INVESTIDA nunca 2x no mesmo aliado.
     if (a.constantEffect === "investida" || (a.abilityType === "constant" && a.abilityName === "Investida")) continue;
+    // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
+    if (a.urso_pesado || a.name === "URSO PESADO") continue;
     valid.push(a);
   }
   if (!valid.length) return false;
@@ -1832,6 +1856,9 @@ function _investidaTalentWorthIt(state, pi) {
     if (!a || a.tapped || isApodrecida(a)) continue;
     if (powerOf(a) < 2) continue;
     if (a.constantEffect === "investida" || (a.abilityType === "constant" && a.abilityName === "Investida")) continue;
+    // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA —
+    // sem ele, a IA não desperdiça o talento.
+    if (a.urso_pesado || a.name === "URSO PESADO") continue;
     hasAlly = true;
     break;
   }
@@ -1907,7 +1934,10 @@ function _ultimateAllowed(state, pi, hasSummonNow = false) {
       return foes.some((c) => powerOf(c) === 2)
         && (state.players[1 - pi]?.hand || []).length < 8;
     case "targetAlly":
-      return (p.field || []).length > 0;
+      // aliado que possa ficar com o +1 — nunca APODRECIDA (o
+      // motor recusa) nem ENVENENADO (o veneno o destrói e o
+      // uso some).
+      return (p.field || []).some((c) => c && !isApodrecida(c) && poisonTurns(c) === 0);
     case "infinitePower": {
       // (1.51.121 itens 2 e 3, F-AI1) a Força da Floresta dá
       // CRESCIMENTO (flag do motor: `foreverGrowth`) — só vale com

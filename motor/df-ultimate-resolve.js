@@ -327,7 +327,11 @@ function paladinoRevive(state, pIdx, pick, events) {
         tapped: false,
         isToken: false,
         frozen: false, frozenTurns: 0, freeAttack: false,
-        shielded: false, shieldedTurns: 0, shieldedPermanent: false,
+        // (1.51.126 item 17) DEFENDOR é CONSTANTE: o revivido volta
+        // COM a Proteção permanente (espelho da Barreira da Aura).
+        shielded: pick.baseDef.onEnter === "defensor",
+        shieldedTurns: 0,
+        shieldedPermanent: pick.baseDef.onEnter === "defensor",
         barrier: pick.baseDef.onEnter === "auraAntiMagia",
         barrierTurns: 0,
         barrierPermanent: pick.baseDef.onEnter === "auraAntiMagia",
@@ -350,6 +354,12 @@ function paladinoRevive(state, pIdx, pick, events) {
     // limpa o bloqueio dos vizinhos dele.
     if (R.hasInspirar?.(revived)) R.clearInspirarBrokenForNeighbors?.(state, pIdx, pl.field.length - 1);
     events.push({ type: "SUMMON", playerId: pIdx, fieldIdx: pl.field.length - 1, card: revived, reason: "paladinoUlt" });
+    // (1.51.126 item 17) DEFENDOR é CONSTANTE: o retorno re-dispara
+    // a entrada — o evento DEFENSOR faz as DUAS telas tocarem a
+    // animação (visual "shield"), como na invocação normal.
+    if (pick.baseDef.onEnter === "defensor") {
+        events.push({ type: "DEFENSOR", casterIdx: pIdx, fieldIdx: pl.field.length - 1, visual: "shield" });
+    }
     return true;
 }
 function drawCardFree(state, pIdx, events) {
@@ -609,7 +619,10 @@ export function validateUltimatePlay(state, action) {
                 // reintroduzir).
                 // (1.51.121 item 15) SILENCIADO PODE receber INVESTIDA
                 // (revoga 1.51.96 item 13a).
-                if (t.podridao || t.name === "APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped)
+                // (1.51.126 item 16) o URSO PESADO NUNCA é alvo de
+                // INVESTIDA (nome + flag, igual à ursificação) — o
+                // BANJO ("Pesado Demais") e a Prisão continuam aceitos.
+                if (t.podridao || t.name === "APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped || rules().isUrsoPesado(t))
                     return { ok: false, code: "INVALID_TARGET" };
             }
             if (ut === "potion" && !allyCanGainPower(field[ti]))

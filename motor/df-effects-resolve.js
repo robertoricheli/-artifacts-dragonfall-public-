@@ -2057,14 +2057,20 @@ function applyTalentTarget(state, pIdx, targetP, targetI, extra) {
             if (tp !== pIdx)
                 return { ok: false, state, events, error: "ALLY_ONLY" };
             // B-N06 (offline _apply_investida_talento, game_state.gd:2890-2901):
-            // o Pesado (URSO PESADO) NÃO é vetado — só o CANSADO é. O
-            // ataque continua custando 2 (attack_cost checa urso_pesado
-            // antes do freeAttack). O veto BANJO_NO_INVESTIDA foi removido.
+            // (1.51.126 item 16) o Pesado (URSO PESADO) NÃO pode receber
+            // INVESTIDA — não é selecionável. O ataque continua custando 2
+            // (attack_cost checa urso_pesado antes do freeAttack). O veto
+            // BANJO_NO_INVESTIDA foi removido.
             // C-A12 (offline _apply_investida_talento): a mira exclui
             // CANSADOS — a rejeição deixa o talento ATIVO (o jogador
             // escolhe outro alvo; a carta não é perdida nem consumida).
             // (1.51.121 item 15) SILENCIADO PODE receber INVESTIDA
             // (revoga 1.51.96 item 13a) — só CANSADO rejeita o alvo.
+            // (1.51.126 item 16) o URSO PESADO nunca é alvo de
+            // INVESTIDA (nome + flag, igual à ursificação) — mesma
+            // rejeição, sem consumir o talento.
+            if (R().isUrsoPesado(target))
+                return { ok: false, state, events, error: "URSO_PESADO_TARGET" };
             if (target.tapped)
                 return { ok: false, state, events, error: "TIRED_TARGET" };
             target.constantEffect = "investida";
@@ -2710,7 +2716,12 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
                 tapped: false,
                 isToken: false,
                 frozen: false, frozenTurns: 0, freeAttack: false,
-                shielded: false, shieldedTurns: 0, shieldedPermanent: false,
+                // (1.51.126 item 17) DEFENDOR é CONSTANTE: o revivido
+                // volta COM a Proteção permanente (espelho da Barreira
+                // da Aura Anti-Magia, C-N5, e do resolve do defensor).
+                shielded: pick.baseDef.onEnter === "defensor",
+                shieldedTurns: 0,
+                shieldedPermanent: pick.baseDef.onEnter === "defensor",
                 // C-N5 (offline game_state.gd:4972-4976): o ANTI-MAGOS
                 // revivido volta COM a Barreira permanente da Aura.
                 barrier: pick.baseDef.onEnter === "auraAntiMagia",
@@ -2743,6 +2754,13 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
                 silenced: !!revived.silenced,
                 visual: "resurrect",
             });
+            // (1.51.126 item 17) DEFENDOR é CONSTANTE: o retorno
+            // re-dispara a entrada — o evento DEFENSOR faz as DUAS
+            // telas tocarem a animação (visual "shield"), como na
+            // invocação normal (caso "defensor" do onEnter).
+            if (pick.baseDef.onEnter === "defensor") {
+                events.push({ type: "DEFENSOR", casterIdx: pIdx, fieldIdx: pl.field.length - 1, visual: "shield" });
+            }
             clearActive();
             break;
         }
