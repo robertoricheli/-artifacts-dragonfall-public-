@@ -19,13 +19,14 @@ export function getMaxUltimateUses(heroId) {
     // (1.51.108 item 13) O Bastion SAIU da lista de 4: a PROTEÇÃO
     // agora tem 3 usos ("Até 3 usos." no ult_desc).
     // (1.51.121 itens 17/18) Galick 4 usos (era 3); Sakura 5 usos (era 4).
+    // (1.51.134 item 6) Galick passa a 5 usos.
     const five = new Set([
-        "sakura",
+        "sakura", "galick",
     ]);
     const four = new Set([
         "vaughan", "linguarudo", "pirate", "euravia",
         "thor", "iceWitch", "hercules", "diablos",
-        "caspian", "alexander", "galick",
+        "caspian", "alexander",
     ]);
     // (1.51.121 Frente H) Zero e Chapeuzinho: 3 usos (padrão da maioria;
     // o da Chapeuzinho é o padrão assumido, a confirmar com o Roberto).
@@ -849,22 +850,15 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             break;
         }
         case "targetAllyShield": {
-            // (1.51.108 item 13) PROTEÇÃO do Bastion: protege 2
-            // campeões ALEATÓRIOS do campo do dono (qualquer Poder
-            // — antes, TODOS os P1). Embaralha o pool de quem pode
-            // receber o escudo e pega os 2 primeiros (sempre 2
-            // distintos, nunca o mesmo contando como 2); com 1
-            // aliado, protege só ele. Os eventos SHIELD carregam
-            // os índices sorteados — o VFX dos dois lados cobre
-            // só os 2.
+            // (1.51.134 item 4) PROTEÇÃO do Bastion: protege TODOS
+            // os campeões do campo do dono que podem receber o
+            // escudo (canGainShield) — antes, só 2 aleatórios.
+            // Um evento SHIELD por protegido — o cliente cobre
+            // todos sozinho.
             const pool = pl.field
                 .map((c, i) => ({ c, i }))
                 .filter(({ c }) => canGainShield(c));
-            for (let i = pool.length - 1; i > 0; i--) {
-                const j = Math.floor(rng() * (i + 1));
-                [pool[i], pool[j]] = [pool[j], pool[i]];
-            }
-            for (const { c, i } of pool.slice(0, 2)) {
+            for (const { c, i } of pool) {
                 c.shielded = true;
                 c.shieldedTurns = 1;
                 events.push({ type: "SHIELD", targetP: pid, targetI: i });
@@ -1082,19 +1076,26 @@ export function applyUltimatePlay(state, action, rng = Math.random, opts = {}) {
             const allies = [];
             pl.field.forEach((c, i) => { if (allyCanGainPower(c))
                 allies.push(i); });
-            const allyI = allies[Math.floor(rng() * allies.length)];
+            // (1.51.134 item 5) O aliado sorteado ganha FÚRIA por 1
+            // rodada (não mais +1 permanente): prefere um aliado sem
+            // Fúria; se todos já têm, sorteia entre todos.
+            const noFury = allies.filter((i) => (R.getFuryStacks(pl.field[i]) ?? 0) === 0);
+            const pool = noFury.length ? noFury : allies;
+            const allyI = pool[Math.floor(rng() * pool.length)];
             const vampBefore = enemy.currentPower ?? 0;
-            // C-A06: com skipPower, nem -1 no adversário nem +1 no aliado
+            // C-A06: com skipPower, nem -1 no adversário nem Fúria no aliado
             // (offline game_state.gd:1638-1643, use_ultimate skip_power).
             // C-A17: sem skipPower, o dreno é bloqueado pela Barreira
-            // central (o +1 ao aliado acontece mesmo assim — offline).
+            // central (a Fúria no aliado acontece mesmo assim — offline).
             if (!skipPower) {
                 const vampRes = reducePower(enemy, 1, { ownerP: tp, currentP: next.currentPlayer });
-                // C-A20: o +1 ao aliado acontece MESMO com o dreno
+                // C-A20: a Fúria no aliado acontece MESMO com o dreno
                 // bloqueado pela Barreira (offline: só o dreno é bloqueado).
                 const ally = pl.field[allyI];
-                if (ally)
-                    ally.currentPower = (ally.currentPower ?? 0) + 1;
+                if (ally) {
+                    R.grantFuryStacks(ally, 1, 1);
+                    events.push({ type: "FURIA", casterIdx: pid, fieldIdx: allyI, furyStacks: R.getFuryStacks(ally) || 1, visual: "fury" });
+                }
                 if (vampRes?.blockedByBarrier)
                     events.push({ type: "BARRIER_BLOCKED", targetP: tp, targetI: ti, source: "vampirism", visual: "barrier_block" });
             }

@@ -17,7 +17,7 @@ const heroDefs = [
         ultimateDesc: 'Compre uma carta imediatamente (ação livre). Pode usar até 4 vezes.',
         ultimateType: 'drawCard' },
     { id: 'ironGuard', name: 'Bastion', emoji: '🛡️', image: 'heroes/bastion.png', ultimateName: 'Proteção',
-        ultimateDesc: '2 Campeões aleatórios no seu campo ficam com Proteção (não podem ser atacados) por 1 rodada. Até 3 usos.',
+        ultimateDesc: 'Todos os Campeões no seu campo ficam com Proteção (não podem ser atacados) por 1 rodada. Até 3 usos.',
         ultimateType: 'targetAllyShield' },
     { id: 'princesaSlime', name: 'Princesa Slime', emoji: '🧪', image: 'heroes/princesa_slime.png', ultimateName: 'Travessura',
         ultimateDesc: 'Escolha um Campeão aliado de Poder 1. Ele troca de lugar com um Campeão adversário (prioriza Poder 2, depois 3+, depois 1). Até 3 usos.',
@@ -41,7 +41,7 @@ const heroDefs = [
         ultimateDesc: 'Escolha um Campeão seu: 70% de chance de +2 de Poder ou 30% de -1 (pode destruir se zerar). Até 3 usos.',
         ultimateType: 'potion' },
     { id: 'valmont', name: 'Valmont', emoji: '🧛', image: 'heroes/valmont.png', ultimateName: 'Vampirismo',
-        ultimateDesc: 'Escolha um Campeão adversário com Poder 2 ou mais. Ele perde 1 Poder e um Campeão aliado aleatório ganha +1 Poder. Até 3 usos.',
+        ultimateDesc: 'Escolha um Campeão adversário com Poder 2 ou mais. Ele perde 1 Poder e um Campeão aliado aleatório ganha Fúria por 1 rodada. Até 3 usos.',
         ultimateType: 'vampirism' },
     { id: 'tecnomago', name: 'Tecnomago', emoji: '🌀', image: 'heroes/tecnomago.png', ultimateName: 'Outra Dimensão',
         ultimateDesc: 'Escolha um Campeão adversário com Poder 2 ou menos. Ele é Banido do jogo (nem vai pro descarte) — você NÃO ganha PV. Até 3 usos.',
@@ -71,7 +71,7 @@ const heroDefs = [
         ultimateDesc: 'TODOS os seus Campeões aliados em campo ganham o status MURALHA permanentemente (ganham +1 de Poder fora do seu turno). Até 4 usos por partida.',
         ultimateType: 'wallProtect' },
     { id: 'galick', name: 'Galick', emoji: '🌑', image: 'heroes/galick.png', ultimateName: 'Magia Negra',
-        ultimateDesc: 'Escolha 1 entre 2 magias sorteadas — Bolhas, Desacelerar, Podridão ou Pesadelo — e lance-a no adversário. Até 4 usos.',
+        ultimateDesc: 'Escolha 1 entre 2 magias sorteadas — Bolhas, Desacelerar, Podridão ou Pesadelo — e lance-a no adversário. Até 5 usos.',
         ultimateType: 'blackMagic' },
     { id: 'sakura', name: 'Sakura', emoji: '🌸', image: 'heroes/sakura.png', ultimateName: 'Criatura Mágica',
         ultimateDesc: 'Invoca uma criatura mágica aleatória no seu campo como ação livre. Até 5 usos.',
@@ -651,8 +651,8 @@ const babyDragonDef = { name: "FILHOTE DE DRAGÃO", power: 1, category: "champio
     onDestroy: null, onEnter: null, composedFace: true };
 ;
 const cubicDragonDef = { name: "DRAGÃO AZUL", power: 2, category: "champion", abilityType: "constant",
-    abilityName: "Crescimento",
-    abilityDesc: "Ganha +1 de Poder, a cada\nrodada completa que permanecer\nno seu campo.",
+    abilityName: "Sobrepujar",
+    abilityDesc: "Nunca é destruída quando entra em Combate contra um Campeão com Poder igual.",
     onDestroy: null, onEnter: null, composedFace: true };
 ;
 // (1.51.122 Frente F-Monstrengo) Monstrengo: SÓ existe via ultimate "Experimento
