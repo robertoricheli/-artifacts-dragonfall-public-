@@ -20,18 +20,19 @@ export function getMaxUltimateUses(heroId) {
     // agora tem 3 usos ("Até 3 usos." no ult_desc).
     // (1.51.121 itens 17/18) Galick 4 usos (era 3); Sakura 5 usos (era 4).
     // (1.51.134 item 6) Galick passa a 5 usos.
+    // (1.51.138 itens 3/4) Thor passa a 5 usos; Bastion (ironGuard) volta a 4 usos.
     const five = new Set([
-        "sakura", "galick",
+        "sakura", "galick", "thor",
     ]);
     const four = new Set([
         "vaughan", "linguarudo", "pirate", "euravia",
-        "thor", "iceWitch", "hercules", "diablos",
-        "caspian", "alexander",
+        "iceWitch", "hercules", "diablos",
+        "caspian", "alexander", "ironGuard",
     ]);
     // (1.51.121 Frente H) Zero e Chapeuzinho: 3 usos (padrão da maioria;
     // o da Chapeuzinho é o padrão assumido, a confirmar com o Roberto).
     const three = new Set([
-        "princesaSlime", "ironGuard", "jekiro", "sangueDragao", "gancho",
+        "princesaSlime", "jekiro", "sangueDragao", "gancho",
         "paladino", "alquimista", "valmont", "tecnomago",
         "quimera", "sinistrela", "estrelar",
         "tristana", "zero", "chapeuzinho",
