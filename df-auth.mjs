@@ -163,6 +163,33 @@ function ensureRenames151112(player) {
   return true;
 }
 
+/**
+ * (1.51.136 S-2) Rede de seguranca: nenhuma conta fica com menos de 20
+ * cartas jogaveis. So COMPLETA a posse com cartas do inicial fixo;
+ * nunca remove nada (nem nome morto, nem CANCELAR ULTIMATE - ele
+ * continua nos registros, so nao conta). Nao toca em contas com >=20
+ * jogaveis (nao escreve nada - a conta do Roberto, 122 cartas, nunca
+ * e tocada). Idempotente: depois do reparo a conta tem >=20 e a
+ * proxima chamada nao faz nada. Roda dentro de ensureCollection, ou
+ * seja, em todo /auth/me, login e escrita de posse via sync.
+ */
+export function repairOwnedCards(player) {
+  if (!player) return false;
+  const owned = Array.isArray(player.ownedCards) ? player.ownedCards : [];
+  const playable = new Set(playablePool(getCardDefs()).map((c) => c.name));
+  const have = new Set();
+  for (const n of owned) if (typeof n === "string" && playable.has(n)) have.add(n);
+  if (have.size >= 20) return false;
+  const next = owned.slice();
+  for (const n of starterCards()) {
+    if (have.size >= 20) break;
+    if (!have.has(n) && !next.includes(n)) { next.push(n); have.add(n); }
+  }
+  if (next.length === owned.length) return false;
+  player.ownedCards = next;
+  return true;
+}
+
 function ensureCollection(player) {
   let changed = ensureJourneyState(player);
   if (ensureRenames151112(player)) changed = true;
@@ -180,6 +207,7 @@ function ensureCollection(player) {
     player.arsenal151122 = 1;
     changed = true;
   }
+  if (repairOwnedCards(player)) changed = true;
   if (player.devUnlockAll && ensureDevUnlocks(player, unlockAllContext())) changed = true;
   return changed;
 }
