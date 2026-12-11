@@ -1,5 +1,5 @@
 /**
- * C-N10 (Opção A — timer por sala, rodada 5): a CARTA APODRECIDA some
+ * C-N10 (Opção A — timer por sala, rodada 5): a GOSMA APODRECIDA some
  * sozinha ~3 s após entrar em campo (igual ao offline), mesmo sem nenhuma
  * ação no meio. O motor só varre no início de cada ação (expireApodrecidas
  * no applyAction) — o servidor não tem tick periódico. Este módulo arma UM

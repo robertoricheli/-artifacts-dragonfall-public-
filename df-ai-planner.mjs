@@ -102,7 +102,7 @@ function hasBarrier(c) {
   return !!c && ((c.barrierTurns ?? 0) > 0 || !!c.barrierPermanent);
 }
 function isApodrecida(c) {
-  return !!c && !!(c.podridao || c.name === "APODRECIDA");
+  return !!c && !!(c.podridao || c.name === "GOSMA APODRECIDA");
 }
 function isOwnCharmed(c, pi) {
   return !!c && !!(c.charme && c.charmeOriginalOwner === pi);
@@ -274,7 +274,7 @@ function _onlyP1Targets(state, pi, oe) {
   if (oe === "prisaoPrismatica") {
     // (1.51.126 item 15) a Prisão só vale em P2+: sem um P2+
     // ainda sem prisão, não há alvo válido — nem com P1 +
-    // APODRECIDA (Poder 0, que o `every === 1` não via) nem com
+    // GOSMA APODRECIDA (Poder 0, que o `every === 1` não via) nem com
     // o único P2+ já preso e um P1 livre.
     return !foes.some((c) => powerOf(c) >= 2 && !(c?.prisaoPrismatica ?? c?.prision ?? false));
   }
@@ -1669,7 +1669,7 @@ function _talentUsable(state, pi, eff, cost = 0) {
       }
       return foes.some((c) => powerOf(c) !== 1 && poisonTurns(c) === 0);
     case "prisaoPrismaticaTalento":
-      // (1.51.126 item 15) só P2+: o `!== 1` deixava a APODRECIDA
+      // (1.51.126 item 15) só P2+: o `!== 1` deixava a GOSMA APODRECIDA
       // (Poder 0) passar e a mira caía no P1.
       return foes.some((c) => powerOf(c) >= 2 && !(c?.prisaoPrismatica ?? c?.prision ?? false));
     case "zeroAbsoluto":
@@ -1934,7 +1934,7 @@ function _ultimateAllowed(state, pi, hasSummonNow = false) {
       return foes.some((c) => powerOf(c) === 2)
         && (state.players[1 - pi]?.hand || []).length < 8;
     case "targetAlly":
-      // aliado que possa ficar com o +1 — nunca APODRECIDA (o
+      // aliado que possa ficar com o +1 — nunca GOSMA APODRECIDA (o
       // motor recusa) nem ENVENENADO (o veneno o destrói e o
       // uso some).
       return (p.field || []).some((c) => c && !isApodrecida(c) && poisonTurns(c) === 0);
@@ -2669,7 +2669,7 @@ export function applyPlannerAction(state, seat, act, opts = {}) {
     if (!res?.ok) return fail();
     cur = res.state;
     events = [...(res.events || [])];
-    // Reutilização (Shinobi) re-dispara a instantânea do aliado como um
+    // Reutilização (O Vigarista) re-dispara a instantânea do aliado como um
     // ON_ENTER_PENDING — o GDScript resolve na hora dentro de
     // use_ultimate; sem isto o efeito ficava pendente e nunca aplicava,
     // no feixe e no jogo real.

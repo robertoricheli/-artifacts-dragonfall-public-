@@ -56,7 +56,7 @@ function heroDef(heroId) {
 }
 function allyCanGainPower(c) {
     // C-A20 (offline game_state.gd:1651,1655): APODRECIDA nunca ganha Poder.
-    return !!c && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte";
+    return !!c && !c.podridao && c.name !== "GOSMA APODRECIDA" && c.talentEffect !== "apodrecidaDescarte";
 }
 function isPower1Champ(c) {
     return !!c && (c.currentPower ?? c.power) === 1;
@@ -68,7 +68,7 @@ function isPower1Champ(c) {
  * temporária continua no pool (renova). Espelho do offline
  * (game_state.gd shield_pool). */
 function canGainShield(c) {
-    return !!c && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
+    return !!c && !c.podridao && c.name !== "GOSMA APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
         && !c.shieldedPermanent && c.shieldedTurns !== -1;
 }
 /** Tristana (Reutilização): aliado com Instantânea que teria efeito válido se entrasse agora. */
@@ -115,7 +115,7 @@ function reducePower(champ, amount, opts) {
         return { dissolvedWall: false, blockedByBarrier: false };
     // C-A17 (fallback defensivo, sem o motor ligado): Barreira e apodrecida
     // bloqueiam como no reduceChampionPower central (df-rules.js).
-    if (champ.podridao || champ.name === "APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
+    if (champ.podridao || champ.name === "GOSMA APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
         return { dissolvedWall: false, blockedByBarrier: false };
     if (champ.barrier || champ.barrierPermanent || (champ.barrierTurns ?? 0) !== 0)
         return { dissolvedWall: false, blockedByBarrier: true };
@@ -265,7 +265,7 @@ function isHookEligible(c, casterIdx) {
         return false;
     if (c.currentPower !== 1 && c.currentPower !== 2)
         return false;
-    if (c.podridao || c.name === "APODRECIDA" || c.talentEffect === "apodrecidaDescarte")
+    if (c.podridao || c.name === "GOSMA APODRECIDA" || c.talentEffect === "apodrecidaDescarte")
         return false;
     return true;
 }
@@ -624,7 +624,7 @@ export function validateUltimatePlay(state, action) {
                 // (1.51.126 item 16) o URSO PESADO NUNCA é alvo de
                 // INVESTIDA (nome + flag, igual à ursificação) — o
                 // BANJO ("Pesado Demais") e a Prisão continuam aceitos.
-                if (t.podridao || t.name === "APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped || rules().isUrsoPesado(t))
+                if (t.podridao || t.name === "GOSMA APODRECIDA" || t.talentEffect === "apodrecidaDescarte" || t.tapped || rules().isUrsoPesado(t))
                     return { ok: false, code: "INVALID_TARGET" };
             }
             if (ut === "potion" && !allyCanGainPower(field[ti]))
@@ -1299,7 +1299,7 @@ export function validateUltimateChoice(state, action) {
  * (df-effects-resolve.js applyOnEnterImpl, espelhados aqui porque a
  * Ultimate não tem campeão-caster em campo): Bolhas = mão inteira do
  * adversário + bolhasActive; Pesadelo = skipDraw do adversário;
- * Desacelerar = skipNextAction do adversário; Podridão = 2 cartas do
+ * Desacelerar = skipNextAction do adversário; Gosma = 3 cartas do
  * baralho do adversário (applyPodridaoToEnemyDeck, pilha máx. 4 — com
  * pilha cheia ou baralho vazio, fizzle sem efeito, sem reembolso: o
  * uso já foi gasto no passo 1, igual ao offline). Os eventos levam
@@ -1384,7 +1384,7 @@ function applyPodridaoFallback(state, enemyIdx, rng = Math.random) {
         return { count: 0, fizzled: true, reason: "no_eligible", names: [], podridaoHits: hits };
     const eligibleIdx = [];
     deck.forEach((c, di) => {
-        if (c && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte")
+        if (c && c.name !== "GOSMA APODRECIDA" && c.talentEffect !== "apodrecidaDescarte")
             eligibleIdx.push(di);
     });
     enemy.podridaoHits = hits + 1;
@@ -1394,12 +1394,12 @@ function applyPodridaoFallback(state, enemyIdx, rng = Math.random) {
         const j = Math.floor(rng() * (k + 1));
         [eligibleIdx[k], eligibleIdx[j]] = [eligibleIdx[j], eligibleIdx[k]];
     }
-    const pickCount = Math.min(2, eligibleIdx.length);
+    const pickCount = Math.min(3, eligibleIdx.length);
     const names = [];
     for (const di of eligibleIdx.slice(0, pickCount)) {
         const prev = deck[di];
         names.push(prev?.name || "?");
-        deck[di] = { name: "APODRECIDA", power: 0, currentPower: 0, category: "talent", abilityType: "talent", abilityName: "Apodrecida", abilityDesc: "Carta Apodrecida. Descarte-a!", talentEffect: "apodrecidaDescarte", hidden: true, composedFace: true, podridao: true };
+        deck[di] = { name: "GOSMA APODRECIDA", power: 0, currentPower: 0, category: "talent", abilityType: "talent", abilityName: "Gosma Apodrecida", abilityDesc: "essa carta se tornou uma gosma apodrecida descarte-a.", talentEffect: "apodrecidaDescarte", hidden: true, composedFace: true, podridao: true };
     }
     return { count: names.length, fizzled: names.length === 0, reason: names.length ? null : "no_eligible", names, podridaoHits: enemy.podridaoHits };
 }

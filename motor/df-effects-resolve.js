@@ -25,19 +25,19 @@ function markChampOnEnterConsumed(champ) {
         champ.onEnterConsumed = true;
 }
 function isApodrecidaCard(c) {
-    return !!(c && (c.name === "APODRECIDA" || c.talentEffect === "apodrecidaDescarte"));
+    return !!(c && (c.name === "GOSMA APODRECIDA" || c.talentEffect === "apodrecidaDescarte"));
 }
 function makeApodrecidaInstance() {
-    const def = (D()?.cardDefs || []).find((c) => c.name === "APODRECIDA");
+    const def = (D()?.cardDefs || []).find((c) => c.name === "GOSMA APODRECIDA");
     const base = def
         ? { ...def }
         : {
-            name: "APODRECIDA",
+            name: "GOSMA APODRECIDA",
             power: 0,
             category: "talent",
             abilityType: "talent",
-            abilityName: "Apodrecida",
-            abilityDesc: "Carta Apodrecida. Descarte-a!",
+            abilityName: "Gosma Apodrecida",
+            abilityDesc: "essa carta se tornou uma gosma apodrecida descarte-a.",
             talentEffect: "apodrecidaDescarte",
             hidden: true,
             composedFace: true,
@@ -56,8 +56,8 @@ function makeApodrecidaInstance() {
 }
 /**
  * Contador único na vítima (podridaoHits). Máx. 4 aplicações (campeão ou talento).
- * Transforma até 2 cartas do baralho em APODRECIDA (offline _do_podridao /
- * _aplicar_podridao, 1.51.15: 2 cartas por aplicação, até 4 pilhas = 8 cartas).
+ * Transforma até 3 cartas do baralho em GOSMA APODRECIDA (offline _do_podridao /
+ * _aplicar_podridao, 1.51.142: 3 cartas por aplicação, até 4 pilhas = 12 cartas).
  */
 function applyPodridaoToEnemyDeck(state, enemyIdx, rng = Math.random) {
     const enemy = state.players?.[enemyIdx];
@@ -106,7 +106,7 @@ function applyPodridaoToEnemyDeck(state, enemyIdx, rng = Math.random) {
         const j = Math.floor(rng() * (k + 1));
         [eligibleIdx[k], eligibleIdx[j]] = [eligibleIdx[j], eligibleIdx[k]];
     }
-    const pickCount = Math.min(2, eligibleIdx.length);
+    const pickCount = Math.min(3, eligibleIdx.length);
     const names = [];
     for (const di of eligibleIdx.slice(0, pickCount)) {
         const prev = deck[di];
@@ -152,7 +152,7 @@ function reduceChampionPower(champ, amt, opts) {
         return { dissolvedWall: false, blockedByBarrier: false };
     // C-A17 (fallback defensivo, sem o motor ligado): Barreira e apodrecida
     // bloqueiam como no reduceChampionPower central (df-rules.js).
-    if (champ.podridao || champ.name === "APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
+    if (champ.podridao || champ.name === "GOSMA APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
         return { dissolvedWall: false, blockedByBarrier: false };
     if (champ.barrier || champ.barrierPermanent || (champ.barrierTurns ?? 0) !== 0)
         return { dissolvedWall: false, blockedByBarrier: true };
@@ -1813,7 +1813,7 @@ function applyTalentFromHand(state, pIdx, handIdx) {
     R()?.consumeCommandDiscount?.(state, pIdx);
     const [removed] = p.hand.splice(handIdx, 1);
     // APODRECIDA: vai para activeTalent (UI canto SE) e resolve sem efeito.
-    if (removed?.name === "APODRECIDA" || removed?.talentEffect === "apodrecidaDescarte") {
+    if (removed?.name === "GOSMA APODRECIDA" || removed?.talentEffect === "apodrecidaDescarte") {
         state.activeTalent = { ownerP: pIdx, card: removed, spentActions: 0 };
         return {
             ok: true,
@@ -2444,7 +2444,7 @@ function applyTalentAuto(state, pIdx, rng = Math.random) {
             events.push({
                 type: "APODRECIDA_DISCARD",
                 playerId: pIdx,
-                cardName: at.card?.name || "APODRECIDA",
+                cardName: at.card?.name || "GOSMA APODRECIDA",
                 visual: "apodrecida_discard",
             });
             clearActive();

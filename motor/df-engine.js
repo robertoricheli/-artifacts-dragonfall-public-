@@ -1182,7 +1182,7 @@ export function autoOnEnterResolution(state, casterIdx, fieldIdx, plan, rng = Ma
     // nunca entram no pool inimigo. O pool de cada habilidade é o mesmo
     // do validador C-M16 (só alvos válidos).
     const powerOf = (c) => c?.currentPower ?? c?.power ?? 0;
-    const isApodrecida = (c) => !!(c?.podridao || c?.name === "APODRECIDA"
+    const isApodrecida = (c) => !!(c?.podridao || c?.name === "GOSMA APODRECIDA"
         || c?.talentEffect === "apodrecidaDescarte");
     const isOwnCharmed = (c) => !!(c?.charme && c?.charmeOriginalOwner === casterIdx);
     const weakestAllyKeys = new Set(["devorar", "corromper", "fortalecer", "ursificacao"]);

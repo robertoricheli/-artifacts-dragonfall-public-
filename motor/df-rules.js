@@ -74,7 +74,7 @@ function consumeCommandDiscount(state, pIdx) {
 function talentPlayCost(c) {
     // C-M26: a APODRECIDA custa 1 (o caminho de talento é só fallback
     // defensivo — o cliente a invoca por SUMMON; ver C-M26 no SUMMON).
-    if (c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
+    if (c?.podridao || c?.name === "GOSMA APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
         return 1;
     return c?.currentPower ?? c?.power ?? 0;
 }
@@ -126,7 +126,7 @@ function recalcInspirar(state) {
             if (!c)
                 return;
             let target = 0;
-            const apodrecida = !!(c.podridao || c.name === "APODRECIDA" || c.talentEffect === "apodrecidaDescarte");
+            const apodrecida = !!(c.podridao || c.name === "GOSMA APODRECIDA" || c.talentEffect === "apodrecidaDescarte");
             // (1.51.121 item 15) SILENCIADO PODE receber INSPIRAR do
             // vizinho (revoga 1.51.96 item 13a). A fonte silenciada já
             // não buffa (hasInspirar); aqui é o VIZINHO que recebe.
@@ -297,7 +297,7 @@ function applyLacoDeSangue(state, killerP, rng = Math.random, killerUid = null) 
     const field = state.players[killerP]?.field || [];
     // Paridade com _trigger_laco do offline (game_state.gd:3427):
     // a fonte NUNCA é sorteada e uma apodrecida nunca é escolhida.
-    const allies = field.filter((c) => c && c.uid !== killerUid && c.name !== "APODRECIDA");
+    const allies = field.filter((c) => c && c.uid !== killerUid && c.name !== "GOSMA APODRECIDA");
     if (!allies.length)
         return null;
     const pick = allies[Math.floor(rng() * allies.length)];
@@ -405,7 +405,7 @@ function grantFuryStacks(champ, amount = 1, rounds = 1) {
     // A-N1/B-N03 (offline _apply_furia_now, game_state.gd:3880-3887):
     // APODRECIDA nunca ganha Poder — o GRITO (habilidade e talento) não
     // dá Fúria a ela.
-    if (champ.podridao || champ.name === "APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
+    if (champ.podridao || champ.name === "GOSMA APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
         return 0;
     // (1.51.121 item 15) SILENCIADO PODE receber FÚRIA (revoga 1.51.96
     // item 13a). Central: cobre o GRITO (habilidade e talento), a
@@ -483,7 +483,7 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
     // Legado: aliado aleatório ganha +1 Poder permanente (manual §Legado).
     if (ability === "legado") {
         // C-M21: o Legado nunca buffa uma APODRECIDA (não é campeão).
-        const allies = gatherAllyTargets(state, ownerIdx, -1, (c) => !(c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte"));
+        const allies = gatherAllyTargets(state, ownerIdx, -1, (c) => !(c?.podridao || c?.name === "GOSMA APODRECIDA" || c?.talentEffect === "apodrecidaDescarte"));
         if (!allies.length)
             return { ability, targets: [], applied: [] };
         const pick = allies[Math.floor(rng() * allies.length)];
@@ -501,7 +501,7 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
         return { ability, targets: [], applied: [] };
     if (ability === "furiaLegado") {
         // C-M21: a Fúria do Legado nunca vai para uma APODRECIDA.
-        const targets = gatherAllyTargets(state, ownerIdx, -1, (c) => !(c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte"));
+        const targets = gatherAllyTargets(state, ownerIdx, -1, (c) => !(c?.podridao || c?.name === "GOSMA APODRECIDA" || c?.talentEffect === "apodrecidaDescarte"));
         const applied = [];
         for (const target of targets) {
             const ally = state.players[target.p]?.field?.[target.i];
@@ -525,7 +525,7 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
         // é calculado ANTES do splice do atacante — o atacante que
         // morre no mesmo combate (killA) NÃO pode ser alvo (o offline
         // resolve as duas mortes antes do burst; t_902).
-        const pool = gatherEnemyTargets(state, ownerIdx, (c) => !(c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
+        const pool = gatherEnemyTargets(state, ownerIdx, (c) => !(c?.podridao || c?.name === "GOSMA APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
             && !(c?.charme && c.charmeOriginalOwner === ownerIdx)
             && c?.uid !== excludeUid);
         if (!pool.length)
@@ -556,7 +556,7 @@ function applyOnDestroyBurst(state, ownerIdx, champ, reason, rng = Math.random, 
     // apodrecida (não é campeão) nem o próprio enfeitiçado (charme
     // do dono); brasa e raio também nunca miram Barreira.
     const excludeBarrier = ability === "queimaBrasa" || ability === "tempestadeEletrica";
-    const pool = gatherEnemyTargets(state, ownerIdx, (c) => !(c?.podridao || c?.name === "APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
+    const pool = gatherEnemyTargets(state, ownerIdx, (c) => !(c?.podridao || c?.name === "GOSMA APODRECIDA" || c?.talentEffect === "apodrecidaDescarte")
         && !(c?.charme && c.charmeOriginalOwner === ownerIdx)
         && c?.uid !== excludeUid
         && (!excludeBarrier || !(c?.barrier || c?.barrierPermanent || (c?.barrierTurns ?? 0) !== 0)));
@@ -779,7 +779,7 @@ function validateAbilityTarget(state, casterIdx, fieldIdx, targetP, targetI) {
     if (!target)
         return { ok: false, code: "NO_TARGET" };
     const isOwnCharmed = !!(target.charme && target.charmeOriginalOwner === casterIdx);
-    const isApodrecida = !!(target.podridao || target.name === "APODRECIDA"
+    const isApodrecida = !!(target.podridao || target.name === "GOSMA APODRECIDA"
         || target.talentEffect === "apodrecidaDescarte");
     const pow = target.currentPower ?? target.power ?? 0;
     const hasBarrier = !!(target.barrier || target.barrierPermanent);
@@ -899,7 +899,7 @@ function canOnEnterResolve(state, pIdx, card, ctx) {
         return { ok: false, code: "NO_ALLY_FORTALECER" };
     // S2-M14 (offline _oe_usable): FORTALECER exige aliado NÃO-APODRECIDO.
     if (onEnter === "fortalecer") {
-        if (!alliesExclCaster.some((c) => !(c.podridao || c.name === "APODRECIDA")))
+        if (!alliesExclCaster.some((c) => !(c.podridao || c.name === "GOSMA APODRECIDA")))
             return { ok: false, code: "NO_ALLY_FORTALECER" };
     }
     // S2-M14 (corrigido Lote F, Correção-motor 2 — t_822): os gates de
@@ -1193,7 +1193,7 @@ function canSummon(state, pIdx, handIdx, opts = {}) {
     // C-M26: a APODRECIDA entra em campo (a instância é "especial", mas o
     // template é "talent" — aceitar pelo flag/nome/efeito).
     if (card.category === "talent"
-        && !(card.podridao || card.name === "APODRECIDA" || card.talentEffect === "apodrecidaDescarte")) {
+        && !(card.podridao || card.name === "GOSMA APODRECIDA" || card.talentEffect === "apodrecidaDescarte")) {
         return { ok: false, code: "NOT_CHAMPION", reason: "Não é campeão." };
     }
     if ((p.field?.length ?? 0) >= effectiveMaxField(p, limits)) {
@@ -1561,7 +1561,7 @@ function reduceChampionPower(champ, amount, opts = {}) {
     // C-A17 (offline game_state.gd:1280-1288): apodrecida nunca perde Poder;
     // Barreira BLOQUEIA a redução e PERMANECE (não consome barrierTurns).
     // Ordem igual à do offline: apodrecida -> Barreira -> vulnerável.
-    if (champ.podridao || champ.name === "APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
+    if (champ.podridao || champ.name === "GOSMA APODRECIDA" || champ.talentEffect === "apodrecidaDescarte")
         return { dissolvedWall: false, clearedFury: false, furyStacksRemoved: 0, inspirarAbsorbed: 0, blockedByBarrier: false };
     if (hasBarrier(champ))
         return { dissolvedWall: false, clearedFury: false, furyStacksRemoved: 0, inspirarAbsorbed: 0, blockedByBarrier: true };

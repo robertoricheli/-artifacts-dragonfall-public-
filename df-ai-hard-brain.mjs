@@ -171,7 +171,7 @@ function onlyP1Targets(state, seat, oe) {
   if (oe === "prisaoPrismatica") {
     // (1.51.126 item 15) a Prisão só vale em P2+: sem um P2+
     // ainda sem prisão, não há alvo válido — nem com P1 +
-    // APODRECIDA (Poder 0) nem com o único P2+ já preso.
+    // GOSMA APODRECIDA (Poder 0) nem com o único P2+ já preso.
     return !foes.some((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 2 && !t.c.prisaoPrismatica);
   }
   return foes.every((t) => (t.c.currentPower ?? t.c.power ?? 0) === 1);
@@ -185,7 +185,7 @@ function foeHasP1NoBarrier(state, seat) {
 function hasBolaTarget(state, seat) {
   return foesExcludingCharmed(state, seat).some((t) =>
     !(t.c.barrier || t.c.barrierPermanent)
-    && !(t.c.podridao || t.c.name === "APODRECIDA")
+    && !(t.c.podridao || t.c.name === "GOSMA APODRECIDA")
     && (t.c.currentPower ?? t.c.power ?? 0) >= 1);
 }
 
@@ -280,7 +280,7 @@ function hookReady(state, seat) {
  *  depois de pagar o custo, algum aliado com a Fúria (+1 de Poder) pode
  *  atacar E destruir um adversário. A carta invocada NÃO conta (não
  *  recebe a própria Fúria); (1.51.121 item 15, F-AI1) silenciado PODE
- *  receber Fúria — só a APODRECIDA nunca ganha Poder e não conta. */
+ *  receber Fúria — só a GOSMA APODRECIDA nunca ganha Poder e não conta. */
 function canAttackAfterGrito(state, seat, cost) {
   const pl = state.players[seat];
   if (!pl) return false;
@@ -288,7 +288,7 @@ function canAttackAfterGrito(state, seat, cost) {
   if (!foes.length) return false;
   const statused = state.aiStatusedUids || new Set();
   for (const a of (pl.field || [])) {
-    if (!a || a.podridao || a.name === "APODRECIDA") continue;
+    if (!a || a.podridao || a.name === "GOSMA APODRECIDA") continue;
     if (a.tapped || a.frozen || a.charme) continue;
     const pa = (a.currentPower ?? a.power ?? 0) + 1;
     for (const { c: f } of foes) {
@@ -313,7 +313,7 @@ function gritoWorthIt(state, seat, cost) {
   if (!foesExcludingCharmed(state, seat).length) {
     // (1.51.121 item 15, F-AI1) silenciado PODE receber Fúria.
     return (state.players[seat]?.field || []).some((a) => a
-      && !(a.podridao || a.name === "APODRECIDA"));
+      && !(a.podridao || a.name === "GOSMA APODRECIDA"));
   }
   return canAttackAfterGrito(state, seat, cost);
 }
@@ -330,7 +330,7 @@ function freeAttackKillPossible(state, seat) {
   const statused = state.aiStatusedUids || new Set();
   const valid = [];
   (pl.field || []).forEach((a, i) => {
-    if (!a || a.tapped || a.podridao || a.name === "APODRECIDA") return;
+    if (!a || a.tapped || a.podridao || a.name === "GOSMA APODRECIDA") return;
     if ((a.currentPower ?? a.power ?? 0) < 2) return;
     if (hasInvestida(a)) return;
     // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
@@ -364,7 +364,7 @@ function investidaTalentWorthIt(state, seat) {
   // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA —
   // sem ele, a IA não desperdiça o talento.
   const hasAlly = (pl.field || []).some((a) => a && !a.tapped
-    && !(a.podridao || a.name === "APODRECIDA")
+    && !(a.podridao || a.name === "GOSMA APODRECIDA")
     && (a.currentPower ?? a.power ?? 0) >= 2 && !hasInvestida(a)
     && !a.urso_pesado && a.name !== "URSO PESADO");
   if (!hasAlly) return false;
@@ -505,9 +505,9 @@ function onEnterUsable(state, seat, oe, actionsAfter = 0) {
     case "fortalecer":
       // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
       // destrói e o +1 é jogado fora.
-      return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
+      return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "GOSMA APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
     case "ursificacao": return fc > 0;
-    case "devorar": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
+    case "devorar": return (pl?.field || []).some((c) => c && !(c.podridao || c.name === "GOSMA APODRECIDA"));
     // (1.51.121 item 12, F-AI1) nunca em quem já tem SEM HONRA
     // natural (CAVALEIRO DA NOITE, REI CAVEIRA) — o nativo JÁ tem
     // o efeito, corromper nele é desperdício. (Item 15) silenciado
@@ -795,8 +795,8 @@ export function scoreSummonCard(state, seat, card, handIdx, opts = {}) {
     // (1.51.126 item 18) o P1 do bônus (+14) e o aliado do +4
     // não podem ser ENVENENADOS: o veneno os destrói e o +1 é
     // jogado fora.
-    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 14;
-    else if (allies.some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 4;
+    if (allies.some((c) => c && (c.currentPower ?? c.power ?? 0) === 1 && !(c.podridao || c.name === "GOSMA APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 14;
+    else if (allies.some((c) => c && !(c.podridao || c.name === "GOSMA APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0)) score += 4;
   }
   if (oe === "devorar") {
     const allies = pl.field || [];
@@ -1113,7 +1113,7 @@ export function scoreDrawAction(state, seat) {
   const fc = fieldCount(state, seat);
   let hasCheap = false;
   for (const c of hand) {
-    if (!c || c.podridao || c.name === "APODRECIDA") continue;
+    if (!c || c.podridao || c.name === "GOSMA APODRECIDA") continue;
     const cost = c.category === "talent" ? talentPlayCost(c) : championSummonCost(c);
     if (cost <= actions && (c.category === "talent" || fc < MAX_FIELD)) { hasCheap = true; break; }
   }
@@ -1259,7 +1259,7 @@ function scoreTalentStart(state, seat, action) {
   if (te === "fortalecerTalento") {
     // (1.51.126 item 18) nunca num ENVENENADO: o veneno o
     // destrói e o +1 é jogado fora.
-    const ok = (pl.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
+    const ok = (pl.field || []).some((c) => c && !(c.podridao || c.name === "GOSMA APODRECIDA") && (c.poisonTurns ?? (c.poisoned ? 1 : 0)) === 0);
     return ok ? 32 : -9999;
   }
   return 8;
@@ -1485,7 +1485,7 @@ export function pickOnEnterResolution(state, seat, ability, casterIdx, fieldIdx)
     // o mais FRACO com Poder ≥1, nunca apodrecida, nunca Barreira (o motor
     // recusa — o pick explícito sobrescrevia o fallback correto).
     let pool = gatherEnemy((c) => !c.shielded && !(c.barrier || c.barrierPermanent)
-      && !(c.podridao || c.name === "APODRECIDA")
+      && !(c.podridao || c.name === "GOSMA APODRECIDA")
       && (c.currentPower ?? c.power ?? 0) >= 1);
     if (!pool.length) return null;
     pool.sort((a, b) => (a.c.currentPower ?? 0) - (b.c.currentPower ?? 0));
@@ -1537,12 +1537,12 @@ export function pickOnEnterResolution(state, seat, ability, casterIdx, fieldIdx)
     // (o motor recusa — a ação seria desperdiçada).
     // (1.51.126 item 18) FORTALECER nunca mira ENVENENADO: o
     // veneno o destrói e o +1 é jogado fora.
-    if (ability === "fortalecer") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "APODRECIDA") && (t.c.poisonTurns ?? (t.c.poisoned ? 1 : 0)) === 0);
+    if (ability === "fortalecer") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "GOSMA APODRECIDA") && (t.c.poisonTurns ?? (t.c.poisoned ? 1 : 0)) === 0);
     if (ability === "ursificacao") allies = allies.filter((t) => t.c.name !== "URSO PESADO" && !t.c.urso_pesado);
     // R-08 (offline auto_pick_uid, game_state.gd:2178): DEVORAR nunca
-    // mira a APODRECIDA (Poder 0) — o motor recusa (INVALID_TARGET,
+    // mira a GOSMA APODRECIDA (Poder 0) — o motor recusa (INVALID_TARGET,
     // df-rules.js:685-688) e a resolução do on-enter é desperdiçada.
-    if (ability === "devorar") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "APODRECIDA"));
+    if (ability === "devorar") allies = allies.filter((t) => !(t.c.podridao || t.c.name === "GOSMA APODRECIDA"));
     if (!allies.length) return null;
     if (ability === "devorar") {
       allies.sort((a, b) => (a.c.currentPower ?? 0) - (b.c.currentPower ?? 0));
@@ -1612,7 +1612,7 @@ export function listTalentPlays(state, seat) {
     if (te === "bolaDeFogoTalento") {
       // D-N03: a BOLA (talento) mira o mais FRACO ≥1, sem Barreira.
       const pool = foes.filter((t) => t.pw >= 1 && noBarrier(t)
-        && !(t.ch.podridao || t.ch.name === "APODRECIDA"));
+        && !(t.ch.podridao || t.ch.name === "GOSMA APODRECIDA"));
       if (!pool.length) continue;
       pool.sort((a, b) => a.pw - b.pw);
       play._target = { targetP: pool[0].p, targetI: pool[0].i };
@@ -1670,7 +1670,7 @@ export function listTalentPlays(state, seat) {
       let best = null;
       let bestP = Infinity;
       (pl.field || []).forEach((ch, fi) => {
-        if (!ch || ch.podridao || ch.name === "APODRECIDA") return;
+        if (!ch || ch.podridao || ch.name === "GOSMA APODRECIDA") return;
         if ((ch.poisonTurns ?? (ch.poisoned ? 1 : 0)) > 0) return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < bestP) {
@@ -1688,7 +1688,7 @@ export function listTalentPlays(state, seat) {
       // forte entre os válidos.
       const pool = [];
       (pl.field || []).forEach((ch, fi) => {
-        if (!ch || ch.tapped || ch.podridao || ch.name === "APODRECIDA") return;
+        if (!ch || ch.tapped || ch.podridao || ch.name === "GOSMA APODRECIDA") return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < 2 || hasInvestida(ch)) return;
         // (1.51.126 item 16) o URSO PESADO nunca é alvo de INVESTIDA.
@@ -1714,7 +1714,7 @@ export function listTalentPlays(state, seat) {
       let bestP = Infinity;
       (pl.field || []).forEach((ch, fi) => {
         if (!ch || ch.corrupted || ch.corruptedNoHonor || hasNaturalNoHonor(ch)) return;
-        if (ch.podridao || ch.name === "APODRECIDA") return;
+        if (ch.podridao || ch.name === "GOSMA APODRECIDA") return;
         const pw = ch.currentPower ?? ch.power ?? 0;
         if (pw < bestP) {
           bestP = pw;
@@ -1836,7 +1836,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // D-N18 (offline next_action): basta qualquer aliado que possa receber o status.
     // (1.51.121 item 15, F-AI1) silenciado PODE receber Proteção.
     const anyShieldable = (pl.field || []).some((c) => c
-      && !c.podridao && c.name !== "APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
+      && !c.podridao && c.name !== "GOSMA APODRECIDA" && c.talentEffect !== "apodrecidaDescarte"
       && !c.shieldedPermanent);
     if (!anyShieldable) return null;
     return { ...base, targetP: null, targetI: null };
@@ -1877,7 +1877,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     let best = Infinity;
     field.forEach((c, i) => {
       if (!c) return;
-      if (c.podridao || c.name === "APODRECIDA") return;
+      if (c.podridao || c.name === "GOSMA APODRECIDA") return;
       if ((c.poisonTurns ?? (c.poisoned ? 1 : 0)) > 0) return;
       const pw = c.currentPower ?? c.power ?? 0;
       if (pw < best) {
@@ -2011,14 +2011,14 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
   if (ultType === "potion") {
     // POÇÃO: só em P2 exato não-apodrecido, nunca P1.
     const hasP2 = (pl.field || []).some((c) => c && (c.currentPower ?? c.power ?? 0) === 2
-      && !(c.podridao || c.name === "APODRECIDA"));
+      && !(c.podridao || c.name === "GOSMA APODRECIDA"));
     if (!hasP2) return null;
     // (C5-01, rodada 9) o pick devolvia alvo nulo e o motor recusava
     // com TARGET_REQUIRED — espelha o auto_pick_uid offline (ultPocao):
     // o mais fraco entre os não-apodrecidos com Poder >= 2.
     const pool = (pl.field || [])
       .map((c, i) => ({ c, i, pw: c.currentPower ?? c.power ?? 0 }))
-      .filter((t) => t.c && t.pw >= 2 && !(t.c.podridao || t.c.name === "APODRECIDA"));
+      .filter((t) => t.c && t.pw >= 2 && !(t.c.podridao || t.c.name === "GOSMA APODRECIDA"));
     if (!pool.length) return null;
     pool.sort((a, b) => a.pw - b.pw);
     return { ...base, targetP: seat, targetI: pool[0].i };
@@ -2055,7 +2055,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     const hs = humanSeat(state, seat);
     const hookPool = (state.players[hs]?.field || []).filter((c) => c
       && [1, 2].includes(c.currentPower ?? c.power ?? 0)
-      && !(c.podridao || c.name === "APODRECIDA")
+      && !(c.podridao || c.name === "GOSMA APODRECIDA")
       && !(c.charme && c.charmeOriginalOwner === seat));
     const ok = hookPool.length > 0
       && hookPool.every((c) => (c.currentPower ?? c.power ?? 0) === 2)
@@ -2082,7 +2082,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // VAMPIRISMO: adversário P2+ E aliado não-apodrecida.
     const foes = foesExcludingCharmed(state, seat)
       .filter((t) => (t.c.currentPower ?? t.c.power ?? 0) >= 2);
-    const allyOk = (pl.field || []).some((c) => c && !(c.podridao || c.name === "APODRECIDA"));
+    const allyOk = (pl.field || []).some((c) => c && !(c.podridao || c.name === "GOSMA APODRECIDA"));
     if (!foes.length || !allyOk) return null;
     // (C5-01, rodada 9) o pick devolvia alvo nulo e o motor recusava
     // com TARGET_REQUIRED — espelha o auto_pick_uid offline: o mais
@@ -2124,7 +2124,7 @@ export function pickUltimate(state, seat, forceEndOfTurn = false) {
     // invocações — espelho do offline _best_summon vazio).
     if (!forceEndOfTurn) return null;
     const idx = (pl.field || []).findIndex((c) => c && (c.currentPower ?? c.power ?? 0) === 1
-      && !(c.podridao || c.name === "APODRECIDA"));
+      && !(c.podridao || c.name === "GOSMA APODRECIDA"));
     if (idx < 0) return null;
     return { ...base, targetP: seat, targetI: idx };
   }
